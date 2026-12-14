@@ -1,0 +1,12 @@
+# /etc/pam.d/sshd — LAB04 con MFA TOTP
+# Paso 1: autenticación estándar Unix (clave pública ya verificada por SSH)
+@include common-auth
+
+# Paso 2: segundo factor TOTP (Google Authenticator)
+# nullok permite el primer login sin token configurado
+auth required pam_google_authenticator.so nullok
+
+# Gestión de cuentas, sesión y contraseña
+@include common-account
+@include common-session
+@include common-password

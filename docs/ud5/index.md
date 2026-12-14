@@ -1,6 +1,6 @@
 # Unidad 5 · Hacking ético en laboratorio
 
-> **Módulo:** CMO-314 · Ciberseguridad · **RA5** · **Duración:** 20 h · **Peso:** 25 % · **Herramienta:** Python 3 (tipado) + `socket`
+> **Módulo:** CMO-314 · Ciberseguridad · **RA5** · **Duración:** 20 h · **Peso:** 25 % · **Herramienta:** Python 3 (tipado) + `socket` · Docker Compose (labs)
 
 Esta es la unidad de **síntesis**: reúne integridad (UT1), detección (UT2), filtrado (UT3) y riesgo (UT4) desde el otro lado — el de quien pone a prueba las defensas, **con permiso**, para encontrar el fallo antes que un atacante real. La herramienta de Python es `socket`, la base sobre la que están construidos Nmap y cualquier escáner de red. Es también, con diferencia, la unidad donde el uso ético importa más.
 
@@ -627,6 +627,175 @@ flowchart TB
 **Si te sobra tiempo:** añade una opción `--formato json` que exporte el informe completo como JSON · investiga cómo un escáner real (Nmap) infiere el sistema operativo por las peculiaridades de la pila TCP/IP (esto no lo vas a programar, solo investigar y explicar en una frase).
 
 > Esto es justo el tipo de reto que resolverás en el **test práctico**.
+
+---
+
+## 🧪 Laboratorios en Docker (RA5)
+
+Hasta aquí has escrito el escáner en Python. Ahora lo usas **dentro de un laboratorio cerrado**: lo que escanees, lo auditas y lo detectas desde el otro lado. Son **tres laboratorios de unas 2 h cada uno** (6 h de las 20 h de la unidad; el resto es teoría y el proyecto), en orden: **reconocer → auditar → detectar**.
+
+| Lab | Equipo | Qué haces | Duración | Red |
+|---|---|---|---|---|
+| **1 · Reconocimiento** | 🔴 Rojo | Escaneas el laboratorio con `nmap` y con tu escáner, y clasificas lo que encuentras | ~2 h | `172.20.11.0/24` |
+| **2 · Auditoría web** | 🔴 / 🔵 | Compruebas cabeceras, versión expuesta y listado de directorios; corriges y vuelves a medir | ~2 h | `172.20.12.0/24` |
+| **3 · Rojo contra Azul** | 🟣 Púrpura | Detectas en los registros el escaneo del lab 1 y lo relacionas con MITRE ATT&CK | ~2 h | `172.20.13.0/24` |
+
+!!! danger "Solo dentro del laboratorio"
+    Las tres redes son `internal: true`: **no tienen salida a Internet** y los contenedores solo se ven entre sí. Además, `escaner.py` **se niega** a sondear cualquier dirección que no sea privada o de loopback. Esto no es un adorno: escanear sistemas ajenos sin permiso es delito (ver [Uso ético y legal](../recursos/uso-etico.md)).
+
+!!! tip "Patrón común"
+    ```bash
+    cd labs/labN
+    docker compose up -d --build
+    docker compose exec <servicio> bash
+    # ... trabajas ...
+    docker compose down -v
+    ```
+
+---
+
+### 🧪 Lab 1 · Reconocimiento del laboratorio
+
+**Objetivo:** hacer el **inventario de lo que está expuesto** en una red y clasificarlo por severidad, contrastando tu escáner con `nmap`.
+
+```text title="Red del lab"
+172.20.11.10  web      nginx
+172.20.11.11  ssh      OpenSSH
+172.20.11.12  db       PostgreSQL
+172.20.11.20  scanner  tu estación (nmap + escaner.py)
+```
+
+**Paso 1 · Levanta y entra**
+
+```bash title="Terminal (dentro de labs/lab1/)"
+docker compose up -d --build
+docker compose exec scanner bash
+```
+
+**Paso 2 · Descubre los equipos y sus servicios con `nmap`**
+
+```bash title="Dentro del scanner"
+nmap -sn 172.20.11.0/24          # ¿quién está vivo?
+nmap -sV 172.20.11.10-12         # ¿qué servicio y qué versión?
+```
+
+**Paso 3 · Haz lo mismo con tu escáner** (el de la sección 9, con `socket` y concurrencia):
+
+```bash
+python escaner.py 172.20.11.10 --puertos 1-1024
+python escaner.py 172.20.11.12 --puertos 5000-5500
+```
+
+**Paso 4 · Compruebas el freno ético.** Intenta un destino que no es del laboratorio:
+
+```bash
+python escaner.py 8.8.8.8
+```
+
+Debe negarse. Lee `objetivo_permitido()` y explica **por qué** es una buena práctica incluir ese control en una herramienta de pentesting.
+
+**Paso 5 · Informe.** Para cada puerto abierto: servicio, versión/banner, **severidad** (sección 5) y una recomendación. Un puerto de base de datos abierto a toda la red es un hallazgo aunque pida contraseña: ¿por qué?
+
+**Entregable:** `informe-reconocimiento.md` con la tabla *host · puerto · servicio · severidad · recomendación*.
+
+```bash
+docker compose down -v
+```
+
+---
+
+### 🧪 Lab 2 · Auditoría de una web: antes y después
+
+**Objetivo:** auditar **dos servidores web** con el mismo contenido, uno mal configurado y otro bien, y **arreglar el malo** hasta igualar la puntuación.
+
+```text title="Red del lab"
+172.20.12.10  web-inseguro  versión visible, sin cabeceras, listado de directorios
+172.20.12.11  web-seguro    server_tokens off + cabeceras de seguridad
+172.20.12.20  auditor       python + auditor_web.py
+```
+
+**Paso 1 · Levanta y audita los dos**
+
+```bash title="Terminal (dentro de labs/lab2/)"
+docker compose up -d
+docker compose exec auditor python auditor_web.py http://172.20.12.10 http://172.20.12.11
+```
+
+El auditor comprueba cinco cabeceras de seguridad, si el `Server` revela la versión y si `/backup/` se puede listar.
+
+**Paso 2 · Interpreta.** ¿Qué riesgo concreto añade cada fallo? (Un listado de directorios con un `config.bak` es el ejemplo clásico de *exposición de información sensible*.)
+
+**Paso 3 · Corrige.** Edita `configs/nginx-inseguro.conf` para que cumpla la misma política que `nginx-seguro.conf` y reinicia solo ese servicio:
+
+```bash
+docker compose restart web-inseguro
+docker compose exec auditor python auditor_web.py http://172.20.12.10
+```
+
+**Paso 4 · Reflexiona.** `Strict-Transport-Security` solo tiene efecto sobre HTTPS, pero el lab sirve HTTP. ¿Cuenta como mejora real aquí? ¿Cuándo sí?
+
+!!! reto "Reto"
+    Amplía `auditor_web.py` con una comprobación nueva (por ejemplo, métodos HTTP permitidos con `OPTIONS`, o si responde `/.git/`) y añádela a la puntuación. Recuerda **tipar** y manejar con `try/except` los errores de red.
+
+**Entregable:** capturas de la puntuación antes y después, y el `nginx-inseguro.conf` corregido.
+
+```bash
+docker compose down -v
+```
+
+---
+
+### 🧪 Lab 3 · Rojo contra Azul: detecta el escaneo
+
+**Objetivo:** ponerte **en el lado de quien defiende**: un equipo escanea y el otro lo detecta en los registros. Es el ejercicio *púrpura* de la sección 6.
+
+```text title="Red del lab"
+172.20.13.10  victima    señuelo: escucha en 8 puertos y registra cada conexión
+172.20.13.20  atacante   usa el escaner.py del lab 1
+172.20.13.30  analista   lee el registro y detecta el patrón
+```
+
+**Paso 1 · Levanta**
+
+```bash title="Terminal (dentro de labs/lab3/)"
+docker compose up -d --build
+```
+
+**Paso 2 · El equipo rojo escanea**
+
+```bash
+docker compose exec atacante python escaner.py 172.20.13.10 --puertos 1-1024
+```
+
+**Paso 3 · El equipo azul analiza**
+
+```bash
+docker compose exec analista cat /logs/conexiones.log
+docker compose exec analista python detectar_escaneo.py
+```
+
+El detector marca una IP que toca **≥ 5 puertos distintos en ≤ 10 s** y la relaciona con la técnica **T1046 · Network Service Discovery** de MITRE ATT&CK.
+
+**Paso 4 · Afina.** Cambia `umbral` y `ventana` en `detecta()`. ¿Cuándo salta una **falsa alarma** (un cliente legítimo que usa varios servicios)? ¿Y un **falso negativo**?
+
+**Paso 5 · Equipo rojo, segundo intento.** Repite el escaneo **más despacio** (pocos puertos por tanda). ¿Lo detecta? Explica por qué la detección por ventana de tiempo tiene este punto ciego.
+
+**Paso 6 · Respuesta.** Propón una regla de cortafuegos (UT3) que limite este comportamiento y qué registraría para investigar después.
+
+**Entregable:** informe breve *qué hizo el equipo rojo · qué vio el azul · qué cambiarías*.
+
+```bash
+docker compose down -v
+```
+
+---
+
+### Actividades de los laboratorios
+
+1. 🟢 **Lab 1.** ¿Qué diferencia hay entre un puerto *abierto*, *cerrado* y *filtrado*? ¿Cuál de los tres puede devolver tu escáner?
+2. 🟡 **Lab 2.** Ordena por gravedad los fallos que encontró el auditor y justifica el orden.
+3. 🟡 **Lab 3.** ¿Qué dos datos del registro necesita el detector para distinguir un escaneo de tráfico normal?
+4. 🔴 **Integrador.** Si tu escáner del lab 1 se ejecutara contra el señuelo del lab 3, ¿en qué fase del pentest estás y qué técnica ATT&CK dejas en el rastro?
 
 ---
 

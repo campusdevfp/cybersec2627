@@ -1,0 +1,23 @@
+# Lab 1 · Descubrir dónde hay datos personales (todo sintético, sin red)
+networks:
+  lab61-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.21.0/24
+
+services:
+  auditor:
+    image: python:3.12-slim
+    container_name: lab61-auditor
+    networks:
+      lab61-net:
+        ipv4_address: 172.20.21.10
+    volumes:
+      - ./scripts:/work/scripts:ro
+      - ./datos:/work/datos
+    working_dir: /work
+    stdin_open: true
+    tty: true
+    command: /bin/bash

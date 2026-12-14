@@ -1,6 +1,6 @@
 # Unidad 6 · Normativa y protección de datos
 
-> **Módulo:** CMO-314 · Ciberseguridad · **RA6** · **Duración:** 8 h · **Peso:** 10 % · **Herramienta:** Python 3 (tipado) + `hashlib` / `re`
+> **Módulo:** CMO-314 · Ciberseguridad · **RA6** · **Duración:** 8 h · **Peso:** 10 % · **Herramienta:** Python 3 (tipado) + `hashlib` / `re` · Docker Compose (labs)
 
 La técnica ya la dominas: hash (UT1) y expresiones regulares (UT2). Esta última unidad las reutiliza para un problema distinto: **la seguridad técnica no basta si no cumple la ley**. El RGPD, la LSSI-CE y normativas como el ENS o NIS2 marcan qué puedes hacer con datos personales y cómo debes protegerlos. Vas a construir una herramienta que evalúa si un tratamiento de datos cumple, y que **anonimiza** información sensible — la misma técnica que usan las empresas para trabajar con datos reales sin exponer identidades.
 
@@ -622,6 +622,128 @@ flowchart LR
 **Si te sobra tiempo:** añade `rat.py listar registro.json` que muestre solo los tratamientos que **no** cumplen · añade una fecha de alta a cada tratamiento (`datetime.now().isoformat()`) para poder auditar antigüedad.
 
 > Esto es justo el tipo de reto que resolverás en el **test práctico**.
+
+---
+
+## 🧪 Laboratorios en Docker (RA6)
+
+La normativa también se **practica**. Los dos laboratorios usan **datos 100 % inventados** (personas ficticias, correos `@example.com`) y ninguna red: aprendes sobre un fichero lo que harías sobre una base de datos real. Son **dos laboratorios de 1,5 h** (3 h de las 8 h de la unidad), en orden: **descubrir → proteger**.
+
+| Lab | Qué haces | Duración | Red |
+|---|---|---|---|
+| **1 · Descubrir datos personales** | Localizas DNI, correos, teléfonos e IBAN en ficheros y los cuentas | ~1,5 h | `172.20.21.0/24` |
+| **2 · Seudonimizar, anonimizar y conservar** | Proteges esos datos, compruebas que no quedan y aplicas un plazo de conservación | ~1,5 h | `172.20.22.0/24` |
+
+!!! warning "Datos sintéticos"
+    Todos los datos los genera `generar_datos.py` con una semilla fija. **Nunca** practiques con datos personales reales de clientes, alumnos o compañeros: es un tratamiento sujeto al RGPD.
+
+---
+
+### 🧪 Lab 1 · Descubrir dónde hay datos personales
+
+**Objetivo:** responder a la pregunta que abre cualquier proyecto de cumplimiento: **¿dónde tenemos datos personales?** (sin saberlo no puedes proteger, limitar ni borrar).
+
+**Paso 1 · Levanta y genera los datos**
+
+```bash title="Terminal (dentro de labs/lab1/)"
+docker compose up -d
+docker compose exec auditor bash
+```
+
+```bash title="Dentro del contenedor"
+python scripts/generar_datos.py
+ls datos/
+```
+
+**Paso 2 · Busca datos personales**
+
+```bash
+python scripts/buscar_pii.py datos
+```
+
+Verás cuántos DNI, correos, teléfonos e IBAN hay en cada fichero. El programa termina con código `1` si encuentra algo, para poder usarlo en una tarea automática.
+
+**Paso 3 · Analiza con criterio.** Para `clientes.csv` responde (sección 1 del tema):
+
+- ¿Cuál es la **base de licitud** de cada dato? ¿Hace falta el IBAN para enviar un boletín?
+- ¿Qué campos incumplen la **minimización**?
+- ¿Por qué `notas_soporte.txt` es un riesgo mayor que la tabla ordenada?
+
+!!! reto "Reto"
+    Añade un patrón nuevo a `PATRONES` (por ejemplo, matrícula de coche o tarjeta de crédito con el algoritmo de Luhn) y comprueba que no da falsos positivos con los datos del lab.
+
+**Entregable:** `inventario-datos.md` con *fichero · tipo de dato · cantidad · base de licitud · riesgo*.
+
+```bash
+docker compose down -v
+```
+
+---
+
+### 🧪 Lab 2 · Seudonimizar, anonimizar y conservar
+
+**Objetivo:** aplicar tres medidas a los datos del lab 1 y **demostrar** con el buscador que han funcionado.
+
+**Paso 1 · Levanta y prepara**
+
+```bash title="Terminal (dentro de labs/lab2/)"
+docker compose up -d
+docker compose exec tratamiento bash
+```
+
+```bash title="Dentro del contenedor"
+python scripts/generar_datos.py
+```
+
+**Paso 2 · Protege**
+
+```bash
+python scripts/anonimizar.py datos salida
+```
+
+El script hace tres cosas distintas:
+
+| Medida | Qué hace | Se puede revertir |
+|---|---|---|
+| **Seudonimización** | DNI → HMAC-SHA256 con una **sal secreta** (`SAL_SEUDONIMOS`) | Solo quien tenga la sal |
+| **Enmascarado** | `maria@x.com` → `m***@x.com` | No |
+| **Minimización y redacción** | Se descartan nombre, teléfono e IBAN; en el texto libre se sustituyen por `[DNI]`, `[EMAIL]`… | No |
+
+**Paso 3 · Demuéstralo**
+
+```bash
+python scripts/buscar_pii.py salida     # debe decir: sin datos personales
+```
+
+**Paso 4 · Pregúntate qué NO ha hecho.** Abre `datos/notas_soporte.txt` y compáralo con `salida/notas_soporte_redactado.txt`: ¿el nombre «Mateo Ruiz» sigue ahí? Una expresión regular no reconoce nombres propios, así que **el texto libre sigue siendo un riesgo**. ¿Qué harías para cubrirlo?
+
+**Paso 5 · Seudonimizar ≠ anonimizar.** Si el atacante conoce un DNI y la sal, ¿puede localizar a la persona? ¿Y si solo tiene el seudónimo? Conecta la respuesta con la sección 2.1.
+
+**Paso 6 · Plazo de conservación**
+
+```bash
+python scripts/conservacion.py salida/clientes_seudonimizado.csv 1825
+```
+
+Muestra cuántos registros superan **5 años** y escribe `clientes_vigentes.csv` con los que se conservan. ¿Qué diferencia hay entre *borrar* y *bloquear* cuando hay obligaciones legales de conservación?
+
+!!! reto "Reto"
+    Cambia `conservacion.py` para que acepte un **plazo distinto por tipo de dato** (por ejemplo, 5 años para facturas y 1 año para currículums) leyéndolo de un fichero JSON y validando la política con excepciones propias, como en la UT4.
+
+**Entregable:** salida del buscador antes y después, y 5 líneas explicando qué riesgo queda.
+
+```bash
+docker compose down -v
+```
+
+---
+
+### Actividades de los laboratorios
+
+1. 🟢 **Lab 1.** ¿Qué principio del RGPD se incumple si guardas el IBAN de alguien que solo se suscribió a un boletín?
+2. 🟡 **Lab 2.** Explica por qué usar `sha256(dni)` **sin sal** es peor que `HMAC` con sal secreta, aunque ambos sean hashes.
+3. 🟡 **Lab 2.** El buscador dice «sin datos personales» en `salida/`. ¿Es lo mismo que decir que los datos están **anonimizados**? Razona.
+4. 🔴 **Integrador.** Redacta, para este tratamiento, una fila del **registro de actividades de tratamiento**: finalidad, base de licitud, categorías de datos, plazo y medidas de seguridad.
 
 ---
 

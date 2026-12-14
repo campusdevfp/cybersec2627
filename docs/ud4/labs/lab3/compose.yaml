@@ -1,0 +1,65 @@
+
+networks:
+  lab04-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.4.0/24
+
+services:
+
+  client:
+    build: ./dockerfiles/client
+    container_name: lab03-client
+    hostname: client
+    networks:
+      lab04-net:
+        ipv4_address: 172.20.4.10
+    stdin_open: true
+    tty: true
+
+  server:
+    build: ./dockerfiles/server
+    container_name: lab03-server
+    hostname: server
+    networks:
+      lab04-net:
+        ipv4_address: 172.20.4.20
+    cap_add:
+      - NET_ADMIN        # solo para que fail2ban pueda banear con iptables
+    volumes:
+      - ./configs/pam.d/sshd:/etc/pam.d/sshd:ro
+    stdin_open: true
+    tty: true
+
+  auth-server:
+    build: ./dockerfiles/server
+    container_name: lab03-auth-server
+    hostname: auth-server
+    networks:
+      lab04-net:
+        ipv4_address: 172.20.4.30
+    stdin_open: true
+    tty: true
+
+  attacker:
+    image: kalilinux/kali-rolling
+    container_name: lab03-attacker
+    networks:
+      lab04-net:
+        ipv4_address: 172.20.4.40
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+
+  monitor:
+    image: balabit/syslog-ng:latest
+    container_name: lab03-monitor
+    networks:
+      lab04-net:
+        ipv4_address: 172.20.4.50
+    volumes:
+      - monitor-logs:/var/log/syslog-ng
+
+volumes:
+  monitor-logs:

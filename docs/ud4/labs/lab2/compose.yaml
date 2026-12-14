@@ -1,0 +1,56 @@
+
+networks:
+  lab03-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.3.0/24
+
+volumes:
+  reports:
+
+services:
+
+  audit-target:
+    build: ./dockerfiles/audit-target
+    container_name: lab02-audit-target
+    hostname: audit-target
+    networks:
+      lab03-net:
+        ipv4_address: 172.20.3.10
+    stdin_open: true
+    tty: true
+
+  audit-hardened:
+    build: ./dockerfiles/audit-target
+    container_name: lab02-audit-hardened
+    hostname: audit-hardened
+    networks:
+      lab03-net:
+        ipv4_address: 172.20.3.11
+    volumes:
+      - ./scripts/harden.sh:/harden.sh:ro
+    stdin_open: true
+    tty: true
+
+  scanner:
+    build: ./dockerfiles/scanner
+    container_name: lab02-scanner
+    networks:
+      lab03-net:
+        ipv4_address: 172.20.3.20
+    volumes:
+      - reports:/reports
+    stdin_open: true
+    tty: true
+
+  report-server:
+    image: nginx:alpine
+    container_name: lab02-report-server
+    networks:
+      lab03-net:
+        ipv4_address: 172.20.3.30
+    volumes:
+      - reports:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"

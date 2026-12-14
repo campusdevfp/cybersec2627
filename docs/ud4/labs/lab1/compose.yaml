@@ -1,0 +1,64 @@
+
+networks:
+  lab01-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.1.0/24
+
+services:
+
+  target-web:
+    image: nginx:alpine
+    container_name: lab01-target-web
+    networks:
+      lab01-net:
+        ipv4_address: 172.20.1.10
+    volumes:
+      - ./configs/nginx-insecure.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./www:/usr/share/nginx/html:ro
+    restart: unless-stopped
+
+  target-db:
+    image: postgres:14-alpine
+    container_name: lab01-target-db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: empresa
+    networks:
+      lab01-net:
+        ipv4_address: 172.20.1.11
+    restart: unless-stopped
+
+  target-ssh:
+    build: ./dockerfiles/target-ssh
+    container_name: lab01-target-ssh
+    networks:
+      lab01-net:
+        ipv4_address: 172.20.1.12
+    restart: unless-stopped
+
+  scanner:
+    build: ./dockerfiles/scanner
+    container_name: lab01-scanner
+    networks:
+      lab01-net:
+        ipv4_address: 172.20.1.20
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+
+  threat-model:
+    image: python:3.11-slim
+    container_name: lab01-threat-model
+    networks:
+      lab01-net:
+        ipv4_address: 172.20.1.30
+    working_dir: /app
+    volumes:
+      - ./threat-dragon:/app
+    command: >
+      sh -c "pip install --quiet flask && python server.py"
+    ports:
+      - "3000:3000"

@@ -1,0 +1,45 @@
+# Lab 1 · Reconocimiento del laboratorio (red aislada, sin salida a Internet)
+networks:
+  lab51-net:
+    driver: bridge
+    internal: true            # nada sale a Internet
+    ipam:
+      config:
+        - subnet: 172.20.11.0/24
+
+services:
+  web:
+    image: nginx:alpine
+    container_name: lab51-web
+    networks:
+      lab51-net:
+        ipv4_address: 172.20.11.10
+
+  ssh:
+    build: ./ssh
+    container_name: lab51-ssh
+    networks:
+      lab51-net:
+        ipv4_address: 172.20.11.11
+
+  db:
+    image: postgres:14-alpine
+    container_name: lab51-db
+    environment:
+      POSTGRES_PASSWORD: "cambia-esto-en-serio"
+    networks:
+      lab51-net:
+        ipv4_address: 172.20.11.12
+
+  scanner:
+    build: ./scanner
+    container_name: lab51-scanner
+    networks:
+      lab51-net:
+        ipv4_address: 172.20.11.20
+    volumes:
+      - ./scanner/escaner.py:/work/escaner.py:ro
+    working_dir: /work
+    stdin_open: true
+    tty: true
+    command: /bin/bash

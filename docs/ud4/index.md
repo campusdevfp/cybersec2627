@@ -1,6 +1,6 @@
 # Unidad 4 · Riesgos, bastionado y autenticación
 
-> **Módulo:** CMO-314 · Ciberseguridad · **RA4** · **Duración:** 12 h · **Peso:** 15 % · **Herramienta:** Python 3 (tipado) + validación/excepciones
+> **Módulo:** CMO-314 · Ciberseguridad · **RA4** · **Duración:** 12 h · **Peso:** 15 % · **Herramienta:** Python 3 (tipado) + validación/excepciones · Docker Compose (labs)
 
 Después de proteger datos, detectar ataques y filtrar tráfico, toca dar un paso atrás: **¿cuánto riesgo corre realmente la organización, y dónde conviene invertir?** Esta unidad va de medir el riesgo con números, y de la primera línea de defensa contra el acceso indebido: contraseñas fuertes y autenticación multifactor. La técnica de Python que vas a dominar es **validar entradas con excepciones** — rechazar con criterio los datos que no tienen sentido, en vez de dejar que el programa falle de formas imprevisibles.
 
@@ -693,6 +693,200 @@ flowchart LR
 **Si te sobra tiempo:** añade una opción `--top N` que solo muestre las N salvaguardas más rentables · exporta el informe a CSV con el módulo `csv`.
 
 > Esto es justo el tipo de reto que resolverás en el **test práctico**.
+
+---
+
+## 🧪 Laboratorios en Docker (RA4)
+
+Hasta aquí has trabajado el riesgo y las contraseñas **en Python**. Los tres laboratorios siguientes lo llevan a **sistemas reales dentro de contenedores**: analizas riesgos, bastionas y auditas un servidor, y le añades MFA. Todo vive en `labs/lab1/` … `labs/lab3/` del repositorio.
+
+!!! info "Cuánto tiempo llevan"
+    Son **tres laboratorios de unas 2 h cada uno** (6 h de las 12 h de la unidad; el resto es teoría y el proyecto en Python). Van en orden: **riesgo → bastionado → autenticación**.
+
+| Lab | Qué haces | Duración | Contenedores | Red |
+|---|---|---|---|---|
+| **1 · Riesgos** | Inventario, vulnerabilidades y matriz de riesgos de una red con servicios inseguros | ~2 h | web, BD, SSH, scanner, threat-model | `172.20.1.0/24` |
+| **2 · Bastionado y auditoría** | Mides con Lynis, bastionas con un script y vuelves a medir | ~2 h | objetivo, objetivo bastionado, scanner, informes | `172.20.3.0/24` |
+| **3 · MFA** | SSH con TOTP (Google Authenticator) y defensa contra fuerza bruta | ~2 h | cliente, servidor, atacante, monitor | `172.20.4.0/24` |
+
+!!! warning "Reglas de los labs"
+    Ningún contenedor usa `privileged`, ninguno monta el socket de Docker y nada toca tu máquina: todo ocurre en la red del propio lab. Las contraseñas débiles (`root:toor`, `alumno:1234`…) están **a propósito** — son el objetivo. Cada lab usa su propia red, así que puedes tenerlos levantados a la vez sin conflicto.
+
+!!! tip "Patrón común"
+    ```bash
+    cd labs/labN          # carpeta del lab
+    docker compose up -d --build
+    docker compose exec <servicio> bash
+    # ... trabajas ...
+    docker compose down -v   # borra contenedores y volúmenes
+    ```
+
+---
+
+### 🧪 Lab 1 · Análisis de riesgos y vulnerabilidades
+
+**Objetivo:** convertir una red con servicios inseguros en una **matriz de riesgos** con medidas de tratamiento, usando lo que aprendiste en las secciones 1-2 (impacto × probabilidad, ALE).
+
+```text title="Red del lab"
+172.20.1.10  target-web     nginx con autoindex y server_tokens activos
+172.20.1.11  target-db      PostgreSQL con admin/admin
+172.20.1.12  target-ssh     SSH con root:toor y contraseña
+172.20.1.20  scanner        tu estación de analista (nmap)
+172.20.1.30  threat-model   Flask en http://localhost:3000
+```
+
+**Paso 1 · Levanta y entra al scanner**
+
+```bash title="Terminal (dentro de labs/lab1/)"
+docker compose up -d --build
+docker compose exec scanner bash
+```
+
+**Paso 2 · Inventario de activos**
+
+```bash title="Dentro del scanner"
+nmap -sV -O 172.20.1.0/24
+```
+
+Anota por cada servicio: nombre, versión, puerto y criticidad en **C**onfidencialidad, **I**ntegridad y **D**isponibilidad.
+
+**Paso 3 · Vulnerabilidades.** Al menos tres por activo (credenciales por defecto, listado de directorios, versión expuesta, root por SSH…).
+
+**Paso 4 · Matriz de riesgos.** Para cada vulnerabilidad: `riesgo = probabilidad × impacto` (1-5) y su nivel con `nivel_riesgo()` de la sección 1.1. Si puedes estimar valor del activo y frecuencia, calcula también el **ALE**.
+
+**Paso 5 · Modelo de amenazas.** Crea `threat-dragon/model.json` con un diagrama de flujo de datos básico y ábrelo en <http://localhost:3000/model>.
+
+**Paso 6 · Tratamiento.** Para los **3 riesgos más altos** elige una medida y justifícala: *mitigar*, *aceptar*, *transferir* o *eliminar*. Usa `merece_la_pena()` (actividad 13) para ver si la salvaguarda compensa.
+
+**Entregables:** `inventario-activos.md`, `vulnerabilidades.md`, `model.json` y `matriz-riesgos.xlsx` (o `.csv`).
+
+```bash
+docker compose down -v
+```
+
+---
+
+### 🧪 Lab 2 · Bastionado y auditoría de un servidor Linux
+
+**Objetivo:** reducir la superficie de ataque de un servidor Linux (SSH, permisos, contraseñas, auditoría) y **demostrar con Lynis** que el bastionado mejora el índice. Pon en práctica la sección 4: bastionar es cerrar lo que no se usa y exigir contraseñas decentes.
+
+```text title="Red del lab"
+172.20.3.10  audit-target     Debian inseguro a propósito
+172.20.3.11  audit-hardened   igual + /harden.sh montado
+172.20.3.20  scanner          lynis + openscap, guarda en el volumen reports
+172.20.3.30  report-server    http://localhost:8080 sirve los informes
+```
+
+**Paso 1 · Auditoría inicial**
+
+```bash title="Terminal (dentro de labs/lab2/)"
+docker compose up -d --build
+docker compose exec audit-target bash
+```
+
+```bash title="Dentro de audit-target"
+apt-get update && apt-get install -y lynis
+lynis audit system --quick
+grep -E "hardening_index|warning|suggestion" /var/log/lynis-report.dat | head
+```
+
+Apunta el **hardening index** inicial.
+
+**Paso 2 · Bastiona con el script**
+
+```bash title="Dentro de audit-hardened"
+cat /harden.sh         # léelo ANTES de ejecutarlo
+bash /harden.sh
+```
+
+El script aplica cinco correcciones: SSH sin root, `/tmp` con sticky bit, SSH sin contraseña, política `pam_pwquality` y reglas de auditoría sobre `/etc/passwd`, `/etc/shadow`, `/etc/sudoers` y `/bin/su`.
+
+**Paso 3 · Vuelve a auditar** `audit-hardened` (instala y ejecuta Lynis igual que en el paso 1) y compara el índice. Comprueba también a mano que `root` ya no entra por SSH y que `/tmp` tiene el sticky bit (`ls -ld /tmp`).
+
+**Paso 4 · Publica el informe.** Copia el informe a `/reports` desde el scanner y ábrelo en <http://localhost:8080>.
+
+!!! reto "Reto"
+    Lee `harden.sh` línea a línea: ¿hay alguna corrección que **rompa** algo (por ejemplo, desactivar contraseña SSH sin haber instalado una clave)? Propón el orden seguro de aplicación.
+
+**Entregable:** informe *antes / después* con el índice de Lynis y las cinco medidas justificadas.
+
+```bash
+docker compose down -v
+```
+
+---
+
+### 🧪 Lab 3 · Autenticación multifactor (TOTP) y fuerza bruta
+
+**Objetivo:** añadir un **segundo factor** a SSH y comprobar que resiste un ataque de fuerza bruta.
+
+```text title="Red del lab"
+172.20.4.10  client        ssh + oathtool (tu "móvil")
+172.20.4.20  server        SSH + PAM + google-authenticator + fail2ban
+172.20.4.30  auth-server   segundo servidor igual (para comparar)
+172.20.4.40  attacker      kali-rolling (hydra)
+172.20.4.50  monitor       syslog-ng
+```
+
+El servidor monta este `pam.d/sshd`, que exige el código TOTP además de la contraseña:
+
+```text title="labs/lab3/configs/pam.d/sshd"
+@include common-auth
+auth required pam_google_authenticator.so nullok
+@include common-account
+@include common-session
+@include common-password
+```
+
+**Paso 1 · Levanta y arranca SSH**
+
+```bash title="Terminal (dentro de labs/lab3/)"
+docker compose up -d --build
+docker compose exec server bash
+```
+
+**Paso 2 · Genera el secreto TOTP del usuario**
+
+```bash title="Dentro de server"
+su - alumno -c "google-authenticator -t -d -f -r 3 -R 30 -w 3 -q"
+cat /home/alumno/.google_authenticator | head -1     # el secreto (base32)
+```
+
+**Paso 3 · Entra con contraseña + código.** Desde el cliente, calcula el código con el secreto y conéctate:
+
+```bash title="Dentro de client"
+oathtool --totp -b <SECRETO>          # código de 6 dígitos
+ssh alumno@172.20.4.20                # contraseña: alumno123, luego el código
+```
+
+**Paso 4 · Ataca.** Desde el atacante, lanza fuerza bruta contra el servidor y observa qué hace fail2ban:
+
+```bash title="Dentro de attacker"
+apt-get update && apt-get install -y hydra
+hydra -l alumno -P /usr/share/wordlists/rockyou.txt.gz ssh://172.20.4.20 -t 4 || true
+```
+
+```bash title="Dentro de server"
+fail2ban-client status sshd
+```
+
+!!! note "Por qué `NET_ADMIN`"
+    Para banear IPs, fail2ban necesita tocar `iptables`. El servicio `server` añade **solo** la capacidad `NET_ADMIN` (no `privileged`). Es el único lab que la usa.
+
+**Pregunta de reflexión:** con la contraseña débil `alumno123`, ¿qué factor protege realmente la cuenta? ¿Qué pasa si el secreto TOTP se guarda en el mismo equipo que la contraseña? Conecta la respuesta con la sección 5 (MFA).
+
+```bash
+docker compose down -v
+```
+
+---
+
+### Actividades de los laboratorios
+
+1. 🟢 **Lab 1.** ¿Qué activo tiene el mayor ALE si el valor del servidor de BD es 80.000 €, su factor de exposición 0,5 y se espera un incidente cada 2 años?
+2. 🟡 **Lab 2.** ¿Por qué se vuelve a auditar **después** de bastionar en vez de fiarse del script? ¿Qué corrección del script podría dejarte sin acceso si se aplica en mal orden?
+3. 🟡 **Lab 3.** Explica con tus palabras por qué MFA con TOTP **no** protege si el atacante controla el mismo equipo donde está el secreto.
+4. 🔴 **Integrador.** Para los activos de tu matriz del Lab 1, elige qué medidas de los labs 2 y 3 aplicarías y estima cuánto baja el ALE de cada uno.
 
 ---
 

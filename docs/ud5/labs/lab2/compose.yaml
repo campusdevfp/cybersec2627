@@ -1,0 +1,41 @@
+# Lab 2 · Auditoría de una web: configuración insegura vs. configuración correcta
+networks:
+  lab52-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.12.0/24
+
+services:
+  web-inseguro:
+    image: nginx:alpine
+    container_name: lab52-web-inseguro
+    networks:
+      lab52-net:
+        ipv4_address: 172.20.12.10
+    volumes:
+      - ./configs/nginx-inseguro.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./www-inseguro:/usr/share/nginx/html:ro
+
+  web-seguro:
+    image: nginx:alpine
+    container_name: lab52-web-seguro
+    networks:
+      lab52-net:
+        ipv4_address: 172.20.12.11
+    volumes:
+      - ./configs/nginx-seguro.conf:/etc/nginx/conf.d/default.conf:ro
+
+  auditor:
+    image: python:3.12-slim
+    container_name: lab52-auditor
+    networks:
+      lab52-net:
+        ipv4_address: 172.20.12.20
+    volumes:
+      - ./auditor/auditor_web.py:/work/auditor_web.py:ro
+    working_dir: /work
+    stdin_open: true
+    tty: true
+    command: /bin/bash

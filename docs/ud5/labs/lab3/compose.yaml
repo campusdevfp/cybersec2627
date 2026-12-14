@@ -1,0 +1,50 @@
+# Lab 3 · Rojo contra Azul: alguien escanea la red y el analista lo detecta
+networks:
+  lab53-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.13.0/24
+
+volumes:
+  logs:
+
+services:
+  victima:
+    image: python:3.12-slim
+    container_name: lab53-victima
+    networks:
+      lab53-net:
+        ipv4_address: 172.20.13.10
+    volumes:
+      - ./honeypot/honeypot.py:/app/honeypot.py:ro
+      - logs:/logs
+    command: python -u /app/honeypot.py
+
+  atacante:
+    build: ../lab1/scanner
+    container_name: lab53-atacante
+    networks:
+      lab53-net:
+        ipv4_address: 172.20.13.20
+    volumes:
+      - ../lab1/scanner/escaner.py:/work/escaner.py:ro
+    working_dir: /work
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+
+  analista:
+    image: python:3.12-slim
+    container_name: lab53-analista
+    networks:
+      lab53-net:
+        ipv4_address: 172.20.13.30
+    volumes:
+      - ./analista/detectar_escaneo.py:/work/detectar_escaneo.py:ro
+      - logs:/logs:ro
+    working_dir: /work
+    stdin_open: true
+    tty: true
+    command: /bin/bash

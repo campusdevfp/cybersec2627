@@ -1,0 +1,26 @@
+# Lab 2 · Anonimizar, seudonimizar y aplicar plazos de conservación
+networks:
+  lab62-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.22.0/24
+
+services:
+  tratamiento:
+    image: python:3.12-slim
+    container_name: lab62-tratamiento
+    networks:
+      lab62-net:
+        ipv4_address: 172.20.22.10
+    environment:
+      SAL_SEUDONIMOS: "cambia-esta-sal-en-clase"
+    volumes:
+      - ./scripts:/work/scripts:ro
+      - ./datos:/work/datos
+      - ./salida:/work/salida
+    working_dir: /work
+    stdin_open: true
+    tty: true
+    command: /bin/bash
