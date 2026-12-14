@@ -1,30 +1,32 @@
 # Unidad 6 · Normativa y protección de datos
 
-> **Módulo:** CMO-314 · Ciberseguridad · **RA6** · **Duración:** 8 h · **Peso:** 10 % · **Herramienta:** Python 3 (tipado) + `hashlib` / `re` · Docker Compose (labs)
+> **Módulo:** CMO-314 · Ciberseguridad · **RA6** · **Duración:** 8 h · **Peso:** 10 % · **Herramienta:** Docker Compose (2 laboratorios)
 
-La técnica ya la dominas: hash (UT1) y expresiones regulares (UT2). Esta última unidad las reutiliza para un problema distinto: **la seguridad técnica no basta si no cumple la ley**. El RGPD, la LSSI-CE y normativas como el ENS o NIS2 marcan qué puedes hacer con datos personales y cómo debes protegerlos. Vas a construir una herramienta que evalúa si un tratamiento de datos cumple, y que **anonimiza** información sensible — la misma técnica que usan las empresas para trabajar con datos reales sin exponer identidades.
+La técnica ya la conoces: cifrado y hash (UT1), registros y detección (UT2), filtrado (UT3). Esta última unidad responde a otra pregunta: **¿lo que haces es legal?** La seguridad técnica no basta si no cumple la ley. El RGPD, la LSSI-CE y normativas como el ENS o NIS2 marcan qué puedes hacer con datos personales y cómo debes protegerlos. En los laboratorios harás lo que hace una empresa cuando se pone en regla: **descubrir** dónde hay datos personales y **protegerlos** de forma demostrable.
 
 !!! reto "El reto de la unidad"
-    **Comprueba si un tratamiento de datos cumple el RGPD, y anonimiza lo que no debería ser identificable.** Todo lo de abajo es tu entrenamiento.
+    **Inventaría los datos personales de un sistema y déjalos protegidos:** seudonimizados, minimizados y con plazo de conservación, y demuéstralo.
 
 ```mermaid
 flowchart TB
-    A["RGPD: principios<br/>y bases de licitud"] --> B["LSSI-CE, ENS, NIS2"]
-    A --> C["Seudonimización<br/>con hashlib"]
-    C --> D["Anonimización<br/>con re"]
-    B --> P["RETO<br/>Verificador de cumplimiento"]
-    D --> P
-    style P fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    A["RGPD: principios,<br/>bases y derechos"] --> B["Qué es un dato personal<br/>y cómo se localiza"]
+    B --> L1["LAB 1<br/>Descubrir datos personales"]
+    A --> C["Técnicas de protección:<br/>minimizar, seudonimizar, anonimizar"]
+    C --> D["Plazos de<br/>conservación"]
+    D --> L2["LAB 2<br/>Seudonimizar, anonimizar y conservar"]
+    A --> N["LSSI-CE, ENS, NIS2"]
+    style L1 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    style L2 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
     style A fill:#dbeafe,color:#1e3a8a,stroke:#3b82f6,stroke-width:2px
 ```
 
-**Qué sabrás hacer al terminar:** explicar los principios del RGPD y sus bases de licitud · diferenciar seudonimización de anonimización · seudonimizar un identificador con `hashlib` de forma estable e irreversible · anonimizar texto libre con `re` (DNI, emails) · situar la LSSI-CE, el ENS y NIS2 · construir un verificador de cumplimiento y anonimizador, tipado y probado.
+**Qué sabrás hacer al terminar:** explicar los principios del RGPD, sus bases de licitud y los derechos de las personas · localizar datos personales en ficheros · diferenciar enmascarado, seudonimización y anonimización y aplicar cada una · aplicar un plazo de conservación · situar la LSSI-CE, el ENS y NIS2 en el mapa normativo.
 
-**Cómo se trabaja (aula invertida):** lees la sección y ejecutas los ejemplos antes de clase → en clase resuelves las actividades y avanzas el reto en parejas.
+**Cómo se trabaja (aula invertida):** lees la sección antes de clase → en clase haces el lab en parejas y resuelves sus ejercicios.
 
 ---
 
-## 1. RGPD: principios y bases de licitud
+## 1. RGPD: principios, bases de licitud y derechos
 
 El **RGPD** (Reglamento General de Protección de Datos) regula cómo se tratan datos personales en la UE. Se apoya en principios y en la exigencia de que **todo** tratamiento tenga una base legal.
 
@@ -39,136 +41,89 @@ El **RGPD** (Reglamento General de Protección de Datos) regula cómo se tratan 
 
 **Seis bases de licitud** — un tratamiento necesita **al menos una**:
 
-```python title="base_licitud.py"
-BASES_VALIDAS = {
-    "consentimiento", "contrato", "obligacion_legal",
-    "interes_vital", "interes_publico", "interes_legitimo",
-}
+| Base | Ejemplo |
+|---|---|
+| **Consentimiento** | Suscribirte a un boletín |
+| **Contrato** | Guardar tu dirección para enviarte un pedido |
+| **Obligación legal** | Conservar facturas para Hacienda |
+| **Interés vital** | Dar datos médicos a un hospital en una emergencia |
+| **Interés público** | Una administración tramitando una ayuda |
+| **Interés legítimo** | Antifraude, siempre ponderado frente a los derechos de la persona |
 
-def base_valida(base: str) -> bool:
-    return base.strip().lower() in BASES_VALIDAS
-
-print(base_valida("Consentimiento"))
-print(base_valida("porque_nos_apetece"))
-```
-
-```text title="Salida"
-True
-False
-```
-
-!!! reto "Reto rápido 1"
+!!! reto "Para pensar"
     Una tienda online guarda el email para enviarte la factura de tu compra (necesario para el contrato) **y también** para mandarte publicidad sin que lo hayas pedido. ¿Necesita la misma base de licitud para ambos usos? ¿Cuál falta para el segundo?
 
+**Derechos de las personas:** acceso, rectificación, supresión («derecho al olvido»), oposición, limitación del tratamiento y portabilidad. Para atenderlos hay que **saber dónde están los datos**: de ahí el Lab 1.
+
 ---
 
-## 2. Seudonimización con `hashlib`
+## 2. Qué es un dato personal y cómo se localiza
 
-**Seudonimizar** sustituye un identificador (DNI, email) por otro valor que no permite identificar a la persona **sin información adicional** — pero sigue siendo la misma técnica de hash que aprendiste en la UT1.
+**Dato personal** es cualquier información sobre una persona identificada o identificable.
 
-```python title="seudonimo.py"
-import hashlib
+| Tipo | Ejemplos |
+|---|---|
+| **Identificadores directos** | Nombre, DNI, email personal, teléfono |
+| **Identificadores indirectos** | Dirección IP, matrícula, combinación de edad + código postal + profesión |
+| **Categorías especiales** (art. 9) | Salud, religión, ideología, orientación sexual, datos biométricos — protección reforzada |
+| **Datos financieros** | IBAN, tarjeta |
 
-def seudonimo(dni: str, sal: str = "cmo314") -> str:
-    """Determinista: el mismo DNI siempre da el mismo seudónimo (permite análisis
-    estadístico sin exponer la identidad). Irreversible: no se puede volver al DNI."""
-    return hashlib.sha256((sal + dni.upper()).encode()).hexdigest()[:12]
+Muchos de estos datos tienen **un formato reconocible**, lo que permite buscarlos automáticamente en ficheros:
 
-a = seudonimo("12345678Z")
-b = seudonimo("12345678Z")
-print(a)
-print(a == b)     # mismo DNI -> mismo seudónimo, siempre
-```
+| Dato | Forma |
+|---|---|
+| DNI | 8 dígitos + letra (la letra se calcula con el resto de dividir el número entre 23) |
+| Email | `usuario@dominio.tld` |
+| Teléfono móvil | 9 dígitos que empiezan por 6, 7, 8 o 9 |
+| IBAN español | `ES` + 22 dígitos |
 
-```text title="Salida"
-1026effd234a
-True
-```
+!!! warning "Lo que un buscador no ve"
+    Un patrón encuentra formatos, **no significados**: un nombre propio en un texto libre («llamó Mateo Ruiz») no tiene formato y se escapa. Los textos libres (notas de soporte, correos, comentarios) son donde más datos personales se cuelan sin que nadie lo sepa.
 
-!!! analogia "Analogía"
-    Es exactamente el mismo principio que el hash de un fichero en la UT1: **determinista** (mismo DNI, mismo resultado) y **unidireccional** (no puedes recuperar el DNI desde el seudónimo). La diferencia es el propósito: allí verificabas integridad, aquí ocultas identidad conservando la posibilidad de agrupar registros del mismo individuo.
+El resultado de localizar los datos es el **inventario** y, formalizado, el **registro de actividades de tratamiento (RAT)**: para cada tratamiento, finalidad, base de licitud, categorías de datos, plazo y medidas de seguridad.
 
-### 2.1 Seudonimización ≠ anonimización
+> **Lo harás en el Lab 1:** buscar DNI, correos, teléfonos e IBAN en ficheros con datos sintéticos y analizar qué sobra.
 
-| | **Seudonimización** | **Anonimización** |
+---
+
+## 3. Técnicas de protección
+
+| Técnica | Qué hace | ¿Sigue siendo dato personal? |
 |---|---|---|
-| ¿Reversible? | No directamente, pero **con la sal/clave** podrías re-identificar en teoría | No, de ningún modo |
-| ¿Sigue siendo dato personal (RGPD)? | **Sí** — sigue protegido por el reglamento | No, queda fuera del RGPD |
-| Para qué sirve | Análisis que necesita agrupar por persona sin ver quién es | Publicar o compartir datos sin ningún riesgo de identificación |
+| **Minimización** | No recoger / descartar lo innecesario | — (lo que no existe no se puede filtrar) |
+| **Enmascarado** | Ocultar parte: `maria@x.com` → `m***@x.com` | Sí, si se puede reconstruir o combinar |
+| **Seudonimización** | Sustituir el identificador por un código (por ejemplo, un hash con clave) | **Sí**: sigue bajo el RGPD |
+| **Anonimización** | Hacer imposible, de forma irreversible, identificar a la persona | **No**: sale del ámbito del RGPD |
 
-!!! warning "Atención"
-    Si reutilizas la **misma sal** para seudonimizar el mismo DNI en dos sistemas distintos, alguien que cruce ambos podría re-identificar a la persona por coincidencia de seudónimos. La sal debe protegerse como un secreto, igual que en la UT1.
+### 3.1 Seudonimización bien hecha
 
----
+Un hash simple del DNI (`SHA-256`) **no basta**: los DNI son pocos y de formato fijo, así que un atacante calcula el hash de todos los posibles y compara (ataque por diccionario). La solución es **mezclar una clave secreta** («sal» secreta, con `HMAC`):
 
-## 3. Anonimización de texto libre con `re`
+- Mismo DNI → mismo seudónimo (se pueden cruzar tablas).
+- Sin la clave, no se puede recalcular ni revertir.
+- Usar una clave distinta por sistema y por finalidad, para que no se puedan cruzar entre ellos.
 
-A diferencia de un campo estructurado (un DNI en su propia columna), un texto libre —un ticket de soporte, un email— puede contener datos personales **mezclados** con el resto. Aquí reutilizas `re` de la UT2.
+### 3.2 Seudonimizar ≠ anonimizar
 
-```python title="enmascarar_email.py"
-def enmascarar_email(email: str) -> str:
-    usuario, _, dominio = email.partition("@")
-    if len(usuario) <= 2:
-        return usuario[0] + "*@" + dominio
-    return usuario[0] + "*" * (len(usuario) - 2) + usuario[-1] + "@" + dominio
+Si quien tiene el seudónimo **puede** (con la clave o cruzando otros datos) llegar a la persona, es seudonimización y el RGPD sigue aplicando. Anonimizar de verdad es difícil: no basta con quitar el nombre, porque la combinación de datos indirectos (edad, código postal, profesión) puede identificar igual. Por eso, ante la duda, se trata como dato personal.
 
-print(enmascarar_email("ana.perez@iesx.es"))
-```
-
-```text title="Salida"
-a*******z@iesx.es
-```
-
-### 3.1 Anonimizar un texto completo
-
-```python title="anonimizar_texto.py"
-import re
-
-PATRON_DNI = re.compile(r"\b\d{8}[A-Za-z]\b")
-PATRON_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
-
-def anonimizar_texto(texto: str) -> str:
-    texto = PATRON_DNI.sub("[DNI]", texto)
-    texto = PATRON_EMAIL.sub("[EMAIL]", texto)
-    return texto
-
-ticket = "El usuario con DNI 12345678Z (contacto: ana.perez@iesx.es) reporta un fallo de login."
-print(anonimizar_texto(ticket))
-```
-
-```text title="Salida"
-El usuario con DNI [DNI] (contacto: [EMAIL]) reporta un fallo de login.
-```
-
-!!! reto "Reto rápido 2"
-    Un ticket de soporte también podría contener un **teléfono** (`\b\d{9}\b` en España, simplificando). Añade un tercer patrón a `anonimizar_texto` para sustituirlo por `[TEL]`.
+> **Lo harás en el Lab 2:** seudonimizar, enmascarar y redactar, y comprobar con el buscador que no queda nada… y debatir qué riesgo sí queda.
 
 ---
 
-## 4. Plazos de conservación y validación
+## 4. Plazos de conservación
 
-El principio de "limitación del plazo" exige que los datos no se guarden indefinidamente. En código, esto es **validar** un número, exactamente como en la UT4.
+El principio de **limitación del plazo** impide guardar datos indefinidamente: cuando cumplen su finalidad, se **suprimen**. Matices:
 
-```python title="plazo_conservacion.py"
-def plazo_ok(meses: int) -> bool:
-    """Un plazo de conservación razonable: entre 1 y 60 meses (5 años)."""
-    if meses < 0:
-        raise ValueError(f"el plazo no puede ser negativo: {meses}")
-    return 1 <= meses <= 60
+| Situación | Qué se hace |
+|---|---|
+| La finalidad terminó y no hay obligación legal | **Suprimir** |
+| Hay una obligación legal de conservar (facturas, por ejemplo) | **Bloquear**: conservar sin uso ordinario, solo a disposición de autoridades, y suprimir al terminar el plazo legal |
+| Quieres seguir analizando datos agregados | **Anonimizar** antes de conservar |
 
-print(plazo_ok(12))     # un año, razonable
-print(plazo_ok(120))    # 10 años, fuera del rango típico sin justificación
-try:
-    plazo_ok(-5)
-except ValueError as e:
-    print("Rechazado:", e)
-```
+Los plazos los fijan la finalidad y la ley, no la comodidad técnica. «Por si acaso» no es un plazo.
 
-```text title="Salida"
-True
-False
-Rechazado: el plazo no puede ser negativo: -5
-```
+> **Lo harás en el Lab 2:** aplicar un plazo y ver cuántos registros se conservan.
 
 ---
 
@@ -189,7 +144,7 @@ flowchart LR
     NIS2["NIS2<br/>infraestructuras críticas"]
 ```
 
-!!! reto "Reto rápido 3"
+!!! reto "Para pensar"
     Una empresa española envía comunicaciones comerciales por email sin que el destinatario lo haya solicitado. ¿Qué normativa española, además del RGPD, entra en juego?
 
 ---
@@ -198,430 +153,13 @@ flowchart LR
 
 | Error | Causa | Solución |
 |---|---|---|
-| Confundir seudonimización con anonimización | Pensar que el hash ya es "anónimo" y deja de ser dato personal | La seudonimización **sigue** bajo el RGPD; solo la anonimización real queda fuera |
-| Reutilizar la misma sal entre sistemas | Facilita la re-identificación cruzada | Sal distinta y secreta por sistema/propósito |
-| Regex de DNI que captura de más | Patrón demasiado laxo (`\d+` sin límites) | Ancla la longitud exacta y usa `\b` (límites de palabra) |
-| Guardar datos "por si acaso" sin plazo | Viola el principio de limitación del plazo | Define y valida un plazo de conservación |
-| Tratar datos sin base de licitud clara | Se asume que "si el usuario está registrado, vale para todo" | Cada finalidad distinta necesita su propia base |
-
----
-
-## 7. Actividades: de lo más sencillo a preguntas tipo examen
-
-> Librerías reales: `hashlib`, `re`, `csv`, `json`.
-
-**1 · 🟢 ¿Base de licitud válida?** — `base_valida(base: str) -> bool`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-BASES = {"consentimiento", "contrato", "obligacion_legal", "interes_vital", "interes_publico", "interes_legitimo"}
-def base_valida(base: str) -> bool:
-    return base.strip().lower() in BASES
-```
-</details>
-
-**2 · 🟢 Seudonimizar un DNI** — `seudonimo(dni: str, sal: str = "cmo314") -> str`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import hashlib
-def seudonimo(dni: str, sal: str = "cmo314") -> str:
-    return hashlib.sha256((sal + dni.upper()).encode()).hexdigest()[:12]
-```
-</details>
-
-**3 · 🟢 Enmascarar un email** — `enmascarar_email(email: str) -> str`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def enmascarar_email(email: str) -> str:
-    u, _, d = email.partition("@")
-    if len(u) <= 2:
-        return u[0] + "*@" + d
-    return u[0] + "*"*(len(u)-2) + u[-1] + "@" + d
-```
-</details>
-
-**4 · 🟢 ¿Plazo razonable?** — `plazo_ok(meses: int) -> bool`, lanza `ValueError` si es negativo.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def plazo_ok(meses: int) -> bool:
-    if meses < 0:
-        raise ValueError("plazo negativo")
-    return 1 <= meses <= 60
-```
-</details>
-
-**5 · 🟡 Detectar un DNI en texto** — `contiene_dni(texto: str) -> bool` con `re`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import re
-def contiene_dni(texto: str) -> bool:
-    return bool(re.search(r"\b\d{8}[A-Za-z]\b", texto))
-```
-</details>
-
-**6 · 🟡 Anonimizar DNIs de un texto** — `anonimizar_dni(texto: str) -> str`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import re
-def anonimizar_dni(texto: str) -> str:
-    return re.sub(r"\b\d{8}[A-Za-z]\b", "[DNI]", texto)
-```
-</details>
-
-**7 · 🟡 Anonimizar emails de un texto** — `anonimizar_email(texto: str) -> str`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import re
-def anonimizar_email(texto: str) -> str:
-    return re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", "[EMAIL]", texto)
-```
-</details>
-
-**8 · 🟡 Anonimización completa** — `anonimizar_texto(texto: str) -> str`, DNI y email a la vez.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import re
-def anonimizar_texto(texto: str) -> str:
-    texto = re.sub(r"\b\d{8}[A-Za-z]\b", "[DNI]", texto)
-    texto = re.sub(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", "[EMAIL]", texto)
-    return texto
-```
-</details>
-
-**9 · 🟠 Evaluar un tratamiento** — `evaluar_tratamiento(t: dict) -> list[str]`: lista de incumplimientos (base inválida, plazo fuera de rango, sin finalidad declarada).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def evaluar_tratamiento(t: dict) -> list[str]:
-    fallos = []
-    if not base_valida(t.get("base", "")):
-        fallos.append("base de licitud no válida")
-    if not t.get("finalidad", "").strip():
-        fallos.append("sin finalidad declarada")
-    plazo = t.get("plazo_meses", -1)
-    if plazo < 0 or plazo > 60:
-        fallos.append("plazo de conservación fuera de rango")
-    return fallos
-```
-</details>
-
-**10 · 🟠 ¿Cumple?** — `cumple(t: dict) -> bool` (usa el ejercicio 9).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def cumple(t: dict) -> bool:
-    return not evaluar_tratamiento(t)
-```
-</details>
-
-**11 · 🟠 Seudonimizar un lote** — `seudonimizar_lote(dnis: list[str], sal: str) -> dict[str,str]`: DNI original → seudónimo.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def seudonimizar_lote(dnis: list[str], sal: str) -> dict[str, str]:
-    return {dni: seudonimo(dni, sal) for dni in dnis}
-```
-</details>
-
-**12 · 🔴 Detectar re-identificación por sal repetida** — `sal_reutilizada(mapa1: dict[str,str], mapa2: dict[str,str]) -> list[str]`: seudónimos que coinciden entre dos sistemas (indicio de sal compartida).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def sal_reutilizada(mapa1: dict[str, str], mapa2: dict[str, str]) -> list[str]:
-    return sorted(set(mapa1.values()) & set(mapa2.values()))
-```
-</details>
-
-**13 · 🔴 Anonimizar un CSV completo** — `anonimizar_csv(texto_csv: str, columnas: list[str]) -> str`: sustituye el valor de esas columnas por `seudonimo(valor)`, conservando el resto (usa `csv.DictReader`/`DictWriter`).
-<details class="sol"><summary>Solución</summary>
-
-```python
-import csv, io
-def anonimizar_csv(texto_csv: str, columnas: list[str]) -> str:
-    lector = csv.DictReader(io.StringIO(texto_csv))
-    filas = []
-    for fila in lector:
-        for col in columnas:
-            if col in fila:
-                fila[col] = seudonimo(fila[col])
-        filas.append(fila)
-    salida = io.StringIO()
-    escritor = csv.DictWriter(salida, fieldnames=lector.fieldnames or [])
-    escritor.writeheader()
-    escritor.writerows(filas)
-    return salida.getvalue()
-```
-</details>
-
-**14 · 🔴 Auditoría de un lote de tratamientos** — `auditar_tratamientos(tratamientos: list[dict]) -> dict[str, list[str]]`: nombre del tratamiento → sus incumplimientos.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def auditar_tratamientos(tratamientos: list[dict]) -> dict[str, list[str]]:
-    return {t["nombre"]: evaluar_tratamiento(t) for t in tratamientos}
-```
-</details>
-
-**15 · 🔴 Informe final** — `informe_cumplimiento(tratamientos: list[dict]) -> list[str]`: una línea por tratamiento, `"OK"` o los fallos, ordenado con los incumplidos primero.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def informe_cumplimiento(tratamientos: list[dict]) -> list[str]:
-    aud = auditar_tratamientos(tratamientos)
-    lineas = [f"{n}: {'OK' if not f else ', '.join(f)}" for n, f in aud.items()]
-    return sorted(lineas, key=lambda l: ": OK" in l)
-```
-</details>
-
----
-
-## 8. Reto resuelto, paso a paso — Verificador de cumplimiento y anonimizador
-
-Un cliente te pasa su inventario de tratamientos de datos y un lote de tickets de soporte con datos personales sin anonimizar. Te piden dos cosas: un informe de cumplimiento, y los tickets anonimizados listos para compartir con un equipo externo.
-
-```mermaid
-flowchart LR
-    T["tratamientos.json"] --> Ev["evaluar cada uno"]
-    Ev --> Inf["informe de<br/>cumplimiento"]
-    Tk["tickets.txt"] --> An["anonimizar"]
-    An --> Sal["tickets_anon.txt"]
-```
-
-**Paso 1 — Bases de licitud y validación de un tratamiento.**
-
-```python title="cumplimiento.py"
-BASES_VALIDAS = {
-    "consentimiento", "contrato", "obligacion_legal",
-    "interes_vital", "interes_publico", "interes_legitimo",
-}
-
-def base_valida(base: str) -> bool:
-    return base.strip().lower() in BASES_VALIDAS
-
-def evaluar_tratamiento(t: dict) -> list[str]:
-    fallos = []
-    if not base_valida(t.get("base", "")):
-        fallos.append("base de licitud no válida")
-    if not t.get("finalidad", "").strip():
-        fallos.append("sin finalidad declarada")
-    plazo = t.get("plazo_meses", -1)
-    if plazo < 0 or plazo > 60:
-        fallos.append("plazo de conservación fuera de rango")
-    return fallos
-```
-
-**Paso 2 — Informe de cumplimiento para todo el inventario.**
-
-```python title="cumplimiento.py (continúa)"
-def informe_cumplimiento(tratamientos: list[dict]) -> list[str]:
-    lineas = []
-    for t in tratamientos:
-        fallos = evaluar_tratamiento(t)
-        estado = "OK" if not fallos else "; ".join(fallos)
-        lineas.append(f"{t['nombre']}: {estado}")
-    return sorted(lineas, key=lambda l: ": OK" in l)
-```
-
-**Paso 3 — Seudonimización y anonimización de texto.**
-
-```python title="cumplimiento.py (continúa)"
-import hashlib, re
-
-def seudonimo(dni: str, sal: str = "cmo314") -> str:
-    return hashlib.sha256((sal + dni.upper()).encode()).hexdigest()[:12]
-
-PATRON_DNI = re.compile(r"\b\d{8}[A-Za-z]\b")
-PATRON_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
-
-def anonimizar_texto(texto: str) -> str:
-    texto = PATRON_DNI.sub("[DNI]", texto)
-    texto = PATRON_EMAIL.sub("[EMAIL]", texto)
-    return texto
-```
-
-**Paso 4 — Anonimizar un fichero de tickets, línea a línea.**
-
-```python title="cumplimiento.py (continúa)"
-def anonimizar_fichero(texto: str) -> str:
-    return "\n".join(anonimizar_texto(linea) for linea in texto.splitlines())
-```
-
-**Paso 5 — CLI con `argparse`.**
-
-```python title="cumplimiento.py (continúa)"
-import argparse, json
-from pathlib import Path
-
-def main() -> None:
-    ap = argparse.ArgumentParser(prog="cumplimiento", description="Verificador RGPD y anonimizador")
-    sub = ap.add_subparsers(dest="accion", required=True)
-
-    p1 = sub.add_parser("auditar", help="evalúa un inventario de tratamientos")
-    p1.add_argument("tratamientos", type=Path)
-
-    p2 = sub.add_parser("anonimizar", help="anonimiza un fichero de texto")
-    p2.add_argument("entrada", type=Path)
-    p2.add_argument("salida", type=Path)
-
-    args = ap.parse_args()
-    if args.accion == "auditar":
-        tratamientos = json.loads(args.tratamientos.read_text(encoding="utf-8"))
-        for linea in informe_cumplimiento(tratamientos):
-            print(linea)
-    else:
-        anonimizado = anonimizar_fichero(args.entrada.read_text(encoding="utf-8"))
-        args.salida.write_text(anonimizado, encoding="utf-8")
-        print(f"Anonimizado en {args.salida}")
-
-if __name__ == "__main__":
-    main()
-```
-
-**Paso 6 — Pruébalo con Docker, sin `sudo`.**
-
-```yaml title="docker-compose.yml"
-services:
-  demo:
-    image: python:3.12-alpine
-    volumes: ["./cumplimiento.py:/cumplimiento.py"]
-    working_dir: /app
-    command: >
-      sh -c "mkdir -p /app; cd /app;
-      echo '[{\"nombre\":\"Newsletter\",\"base\":\"consentimiento\",\"finalidad\":\"marketing\",\"plazo_meses\":24},{\"nombre\":\"Logs acceso\",\"base\":\"porque_si\",\"finalidad\":\"\",\"plazo_meses\":-1}]' > tratamientos.json;
-      echo 'Usuario 12345678Z (ana.perez@iesx.es) reporta un fallo' > tickets.txt;
-      echo '--- auditoria ---'; python /cumplimiento.py auditar tratamientos.json;
-      echo '--- anonimizar ---'; python /cumplimiento.py anonimizar tickets.txt tickets_anon.txt;
-      cat tickets_anon.txt"
-```
-
-```bash title="Ejecutar"
-docker compose run --rm demo
-```
-
-```text title="Salida esperada"
---- auditoria ---
-Logs acceso: base de licitud no válida; sin finalidad declarada; plazo de conservación fuera de rango
-Newsletter: OK
---- anonimizar ---
-Anonimizado en tickets_anon.txt
-Usuario [DNI] ([EMAIL]) reporta un fallo
-```
-
-<details class="sol"><summary>📄 cumplimiento.py completo</summary>
-
-```python
-import argparse, hashlib, json, re
-from pathlib import Path
-
-BASES_VALIDAS = {
-    "consentimiento", "contrato", "obligacion_legal",
-    "interes_vital", "interes_publico", "interes_legitimo",
-}
-
-def base_valida(base: str) -> bool:
-    return base.strip().lower() in BASES_VALIDAS
-
-def evaluar_tratamiento(t: dict) -> list[str]:
-    fallos = []
-    if not base_valida(t.get("base", "")):
-        fallos.append("base de licitud no válida")
-    if not t.get("finalidad", "").strip():
-        fallos.append("sin finalidad declarada")
-    plazo = t.get("plazo_meses", -1)
-    if plazo < 0 or plazo > 60:
-        fallos.append("plazo de conservación fuera de rango")
-    return fallos
-
-def informe_cumplimiento(tratamientos: list[dict]) -> list[str]:
-    lineas = []
-    for t in tratamientos:
-        fallos = evaluar_tratamiento(t)
-        lineas.append(f"{t['nombre']}: {'OK' if not fallos else '; '.join(fallos)}")
-    return sorted(lineas, key=lambda l: ": OK" in l)
-
-def seudonimo(dni: str, sal: str = "cmo314") -> str:
-    return hashlib.sha256((sal + dni.upper()).encode()).hexdigest()[:12]
-
-PATRON_DNI = re.compile(r"\b\d{8}[A-Za-z]\b")
-PATRON_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
-
-def anonimizar_texto(texto: str) -> str:
-    texto = PATRON_DNI.sub("[DNI]", texto)
-    texto = PATRON_EMAIL.sub("[EMAIL]", texto)
-    return texto
-
-def anonimizar_fichero(texto: str) -> str:
-    return "\n".join(anonimizar_texto(linea) for linea in texto.splitlines())
-
-def main() -> None:
-    ap = argparse.ArgumentParser(prog="cumplimiento", description="Verificador RGPD y anonimizador")
-    sub = ap.add_subparsers(dest="accion", required=True)
-    p1 = sub.add_parser("auditar")
-    p1.add_argument("tratamientos", type=Path)
-    p2 = sub.add_parser("anonimizar")
-    p2.add_argument("entrada", type=Path)
-    p2.add_argument("salida", type=Path)
-    args = ap.parse_args()
-    if args.accion == "auditar":
-        tratamientos = json.loads(args.tratamientos.read_text(encoding="utf-8"))
-        for linea in informe_cumplimiento(tratamientos):
-            print(linea)
-    else:
-        anonimizado = anonimizar_fichero(args.entrada.read_text(encoding="utf-8"))
-        args.salida.write_text(anonimizado, encoding="utf-8")
-        print(f"Anonimizado en {args.salida}")
-
-if __name__ == "__main__":
-    main()
-```
-</details>
-
----
-
-## 9. Reto para ti (propuesto, sin solución)
-
-### 📋 Registro de actividades de tratamiento (RAT) exportable
-
-El RGPD exige que muchas organizaciones mantengan un **Registro de Actividades de Tratamiento** (RAT). Vas a construir la herramienta que lo genera y lo mantiene al día.
-
-```mermaid
-flowchart LR
-    N["nuevo tratamiento<br/>(CLI)"] --> R["añadir al<br/>registro (JSON)"]
-    R --> V["validar con<br/>evaluar_tratamiento"]
-    V -->|falla| Re["rechazar,<br/>no se añade"]
-    V -->|ok| G["guardar"]
-    G --> Ex["exportar informe<br/>(CSV o texto)"]
-```
-
-**Objetivo.** Una CLI que permita **añadir** tratamientos a un registro persistente (un fichero JSON que actúa de base de datos), **rechazando** los que no cumplan (reutilizando `evaluar_tratamiento`), y **exportar** el registro completo a CSV para auditoría externa.
-
-**Requisitos**
-
-- `python rat.py anadir --nombre "..." --base consentimiento --finalidad "..." --plazo 12 registro.json`
-- `python rat.py exportar registro.json informe.csv`
-- Si el tratamiento no cumple, `anadir` debe **rechazarlo** (no se guarda) y mostrar por qué, con un código de salida distinto de 0 (`sys.exit(1)`).
-- El registro es una lista JSON que se lee, se modifica y se vuelve a guardar (como el manifiesto de la UT1, pero para tratamientos).
-- Código tipado, `mypy` limpio.
-- Demuéstralo con Docker.
-
-**Criterios de aceptación**
-
-1. Añadir un tratamiento válido lo persiste en el JSON y una segunda ejecución de `exportar` lo incluye.
-2. Añadir un tratamiento inválido **no** modifica el fichero de registro.
-3. `exportar` genera un CSV válido (compruébalo con `csv.DictReader` sobre tu propia salida).
-
-**Pistas** (no solución): reutiliza `evaluar_tratamiento` tal cual · para el registro persistente, el patrón es idéntico al manifiesto de la UT1: cargar JSON (o lista vacía si no existe el fichero), modificar en memoria, volver a guardar · `csv.DictWriter` para exportar.
-
-**Si te sobra tiempo:** añade `rat.py listar registro.json` que muestre solo los tratamientos que **no** cumplen · añade una fecha de alta a cada tratamiento (`datetime.now().isoformat()`) para poder auditar antigüedad.
-
-> Esto es justo el tipo de reto que resolverás en el **test práctico**.
+| Confundir seudonimización con anonimización | Pensar que el hash ya es «anónimo» | La seudonimización **sigue** bajo el RGPD; solo la anonimización real queda fuera |
+| Hash del DNI sin clave | Pocos valores posibles → se calculan todos | `HMAC` con clave secreta |
+| Reutilizar la misma clave entre sistemas | Facilita la re-identificación cruzada | Clave distinta y secreta por sistema y finalidad |
+| Dar por «limpio» lo que solo pasó un buscador | Un patrón no reconoce nombres ni contexto | Revisar el texto libre y valorar el riesgo residual |
+| Guardar datos «por si acaso» | Viola la limitación del plazo | Definir plazo, y suprimir o bloquear al vencer |
+| Tratar datos sin base de licitud clara | «Si está registrado, vale para todo» | Cada finalidad distinta necesita su propia base |
+| Practicar con datos reales de clientes o alumnos | Comodidad | Datos sintéticos siempre; otro uso ya es un tratamiento |
 
 ---
 
@@ -663,20 +201,26 @@ python scripts/buscar_pii.py datos
 
 Verás cuántos DNI, correos, teléfonos e IBAN hay en cada fichero. El programa termina con código `1` si encuentra algo, para poder usarlo en una tarea automática.
 
-**Paso 3 · Analiza con criterio.** Para `clientes.csv` responde (sección 1 del tema):
+**Paso 3 · Analiza con criterio.** Para `clientes.csv` responde (secciones 1 y 2):
 
 - ¿Cuál es la **base de licitud** de cada dato? ¿Hace falta el IBAN para enviar un boletín?
 - ¿Qué campos incumplen la **minimización**?
 - ¿Por qué `notas_soporte.txt` es un riesgo mayor que la tabla ordenada?
-
-!!! reto "Reto"
-    Añade un patrón nuevo a `PATRONES` (por ejemplo, matrícula de coche o tarjeta de crédito con el algoritmo de Luhn) y comprueba que no da falsos positivos con los datos del lab.
 
 **Entregable:** `inventario-datos.md` con *fichero · tipo de dato · cantidad · base de licitud · riesgo*.
 
 ```bash
 docker compose down -v
 ```
+
+#### ✏️ Ejercicios del Lab 1
+
+1. 🟢 **Principio violado.** Una empresa guarda el IBAN de una persona que solo se suscribió a un boletín. ¿Qué principio del RGPD incumple?
+2. 🟢 **¿Dato personal?** Clasifica: nombre · dirección IP · DNI · «cliente VIP» (sin nombre) · diagnóstico médico. ¿Cuáles son categorías especiales?
+3. 🟡 **Base de licitud por columna.** Para cada columna de `clientes.csv` indica la base de licitud que la justificaría y si la **minimizarías** (¿hace falta el IBAN para enviar un boletín?).
+4. 🟡 **El texto libre.** Explica por qué `notas_soporte.txt` es un riesgo mayor que la tabla ordenada, aunque tenga muchos menos datos.
+5. 🟠 **Derecho de supresión.** Una persona pide que borren sus datos. ¿Qué te dice el inventario del lab sobre dónde buscar? ¿Qué te faltaría para cumplir con garantías?
+6. 🔴 **Amplía el buscador y rellena el RAT.** Añade un patrón nuevo a `PATRONES` (matrícula, o tarjeta de crédito validando el algoritmo de Luhn) sin falsos positivos con los datos del lab. Después escribe una fila del registro de actividades de tratamiento para `clientes.csv`: finalidad, base, categorías, plazo y medidas.
 
 ---
 
@@ -717,7 +261,7 @@ python scripts/buscar_pii.py salida     # debe decir: sin datos personales
 
 **Paso 4 · Pregúntate qué NO ha hecho.** Abre `datos/notas_soporte.txt` y compáralo con `salida/notas_soporte_redactado.txt`: ¿el nombre «Mateo Ruiz» sigue ahí? Una expresión regular no reconoce nombres propios, así que **el texto libre sigue siendo un riesgo**. ¿Qué harías para cubrirlo?
 
-**Paso 5 · Seudonimizar ≠ anonimizar.** Si el atacante conoce un DNI y la sal, ¿puede localizar a la persona? ¿Y si solo tiene el seudónimo? Conecta la respuesta con la sección 2.1.
+**Paso 5 · Seudonimizar ≠ anonimizar.** Si el atacante conoce un DNI y la sal, ¿puede localizar a la persona? ¿Y si solo tiene el seudónimo? Conecta la respuesta con la sección 3.2.
 
 **Paso 6 · Plazo de conservación**
 
@@ -727,23 +271,20 @@ python scripts/conservacion.py salida/clientes_seudonimizado.csv 1825
 
 Muestra cuántos registros superan **5 años** y escribe `clientes_vigentes.csv` con los que se conservan. ¿Qué diferencia hay entre *borrar* y *bloquear* cuando hay obligaciones legales de conservación?
 
-!!! reto "Reto"
-    Cambia `conservacion.py` para que acepte un **plazo distinto por tipo de dato** (por ejemplo, 5 años para facturas y 1 año para currículums) leyéndolo de un fichero JSON y validando la política con excepciones propias, como en la UT4.
-
 **Entregable:** salida del buscador antes y después, y 5 líneas explicando qué riesgo queda.
 
 ```bash
 docker compose down -v
 ```
 
----
+#### ✏️ Ejercicios del Lab 2
 
-### Actividades de los laboratorios
-
-1. 🟢 **Lab 1.** ¿Qué principio del RGPD se incumple si guardas el IBAN de alguien que solo se suscribió a un boletín?
-2. 🟡 **Lab 2.** Explica por qué usar `sha256(dni)` **sin sal** es peor que `HMAC` con sal secreta, aunque ambos sean hashes.
-3. 🟡 **Lab 2.** El buscador dice «sin datos personales» en `salida/`. ¿Es lo mismo que decir que los datos están **anonimizados**? Razona.
-4. 🔴 **Integrador.** Redacta, para este tratamiento, una fila del **registro de actividades de tratamiento**: finalidad, base de licitud, categorías de datos, plazo y medidas de seguridad.
+1. 🟢 **Con sal o sin sal.** Explica por qué `SHA-256(dni)` sin clave es peor que `HMAC` con sal secreta, aunque ambos sean hashes. ¿Cuántos DNI posibles hay y qué implica?
+2. 🟡 **Columna a columna.** Para cada columna de `clientes.csv`, decide qué medida aplica `anonimizar.py` (conservar, seudonimizar, enmascarar o descartar) y si estás de acuerdo.
+3. 🟡 **«Limpio» no es «anonimizado».** El buscador dice «sin datos personales» sobre `salida/`. ¿Significa que los datos están anonimizados? Razona con la sección 3.2.
+4. 🟠 **El nombre que queda.** Compara `notas_soporte.txt` con su versión redactada: ¿sigue el nombre «Mateo Ruiz»? ¿Qué harías para cubrir nombres propios y qué riesgo seguiría existiendo?
+5. 🟠 **Plazos.** Ejecuta `conservacion.py` con 365, 1825 y 3650 días. Anota cuántos registros se conservan en cada caso y decide qué plazo defenderías para una base de clientes, justificándolo.
+6. 🔴 **Política por tipo de dato.** Modifica `conservacion.py` para leer de un JSON un plazo distinto por tipo de dato (por ejemplo, 5 años para facturas y 1 año para currículums) y rechazar plazos inválidos con una excepción propia. Después escribe qué haría falta en producción para *bloquear* en vez de borrar.
 
 ---
 
@@ -752,8 +293,10 @@ docker compose down -v
 <details><summary>1. ¿Qué exige el principio de minimización de datos?</summary>Recoger solo los datos estrictamente necesarios para la finalidad declarada.</details>
 <details><summary>2. ¿Cuántas bases de licitud reconoce el RGPD?</summary>Seis: consentimiento, contrato, obligación legal, interés vital, interés público, interés legítimo.</details>
 <details><summary>3. ¿Sigue bajo el RGPD un dato seudonimizado?</summary>Sí; solo la anonimización real queda fuera de su ámbito.</details>
-<details><summary>4. ¿Qué regula la LSSI-CE?</summary>El comercio electrónico y las comunicaciones comerciales por vía electrónica en España.</details>
-<details><summary>5. ¿Por qué la sal de la seudonimización debe protegerse?</summary>Porque reutilizarla o filtrarla facilita la re-identificación por cruce de datos.</details>
+<details><summary>4. ¿Por qué se usa HMAC con clave y no un hash simple para seudonimizar un DNI?</summary>Porque hay pocos DNI posibles y un atacante podría calcular el hash de todos; sin la clave no puede.</details>
+<details><summary>5. ¿Qué datos se le escapan a un buscador por patrones?</summary>Los que no tienen formato fijo, como los nombres propios en un texto libre.</details>
+<details><summary>6. ¿Qué diferencia hay entre suprimir y bloquear?</summary>Suprimir elimina; bloquear conserva sin uso ordinario mientras haya obligación legal.</details>
+<details><summary>7. ¿Qué regula la LSSI-CE?</summary>El comercio electrónico y las comunicaciones comerciales por vía electrónica en España.</details>
 
 ## Glosario
 
@@ -761,8 +304,12 @@ docker compose down -v
 |---|---|
 | **RGPD** | Reglamento General de Protección de Datos (UE). |
 | **Base de licitud** | Fundamento legal que exige el RGPD para tratar datos personales. |
+| **Categorías especiales** | Datos de salud, religión, ideología, biométricos…, con protección reforzada. |
+| **RAT** | Registro de actividades de tratamiento: finalidad, base, datos, plazo y medidas. |
 | **Seudonimización** | Sustituir un identificador por otro; sigue bajo el RGPD. |
 | **Anonimización** | Eliminar toda posibilidad de identificación; queda fuera del RGPD. |
+| **HMAC** | Hash con clave secreta; permite seudonimizar de forma estable e irreversible sin la clave. |
+| **Bloqueo** | Conservar datos sin uso ordinario mientras dura una obligación legal. |
 | **LSSI-CE** | Ley española de comercio electrónico y comunicaciones comerciales. |
 | **ENS** | Esquema Nacional de Seguridad (sector público español). |
 | **NIS2** | Directiva UE de ciberseguridad para infraestructuras esenciales. |

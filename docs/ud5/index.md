@@ -1,31 +1,34 @@
 # Unidad 5 · Hacking ético en laboratorio
 
-> **Módulo:** CMO-314 · Ciberseguridad · **RA5** · **Duración:** 20 h · **Peso:** 25 % · **Herramienta:** Python 3 (tipado) + `socket` · Docker Compose (labs)
+> **Módulo:** CMO-314 · Ciberseguridad · **RA5** · **Duración:** 20 h · **Peso:** 25 % · **Herramienta:** Docker Compose (3 laboratorios) · `nmap`
 
-Esta es la unidad de **síntesis**: reúne integridad (UT1), detección (UT2), filtrado (UT3) y riesgo (UT4) desde el otro lado — el de quien pone a prueba las defensas, **con permiso**, para encontrar el fallo antes que un atacante real. La herramienta de Python es `socket`, la base sobre la que están construidos Nmap y cualquier escáner de red. Es también, con diferencia, la unidad donde el uso ético importa más.
+Esta es la unidad de **síntesis**: reúne integridad (UT1), detección (UT2), filtrado (UT3) y riesgo (UT4) desde el otro lado — el de quien pone a prueba las defensas, **con permiso**, para encontrar el fallo antes que un atacante real. Harás un recorrido completo en un laboratorio cerrado: **reconocer** qué hay expuesto, **auditar** una aplicación web y **detectar** desde el equipo azul el escaneo que acabas de hacer. Es también, con diferencia, la unidad donde el uso ético importa más.
 
 !!! danger "Esta unidad se trabaja EXCLUSIVAMENTE en el laboratorio"
-    Todo lo que vas a programar aquí — escaneo de puertos, reconocimiento — se ejecuta **solo** contra `127.0.0.1`, contenedores de tu propio `docker-compose`, o el laboratorio autorizado del centro. Hacerlo contra cualquier sistema que no sea tuyo, sin permiso explícito por escrito, es un delito (arts. 197 y 264 del Código Penal), aunque el escaneo en sí "no dañe nada". Ver [Uso ético y legal](../recursos/uso-etico.md).
+    Todo lo que vas a hacer aquí — escaneo, auditoría — se ejecuta **solo** contra los contenedores de tu propio laboratorio o el laboratorio autorizado del centro. Hacerlo contra cualquier sistema que no sea tuyo, sin permiso explícito por escrito, es un delito (arts. 197 y 264 del Código Penal), aunque el escaneo en sí «no dañe nada». Ver [Uso ético y legal](../recursos/uso-etico.md).
 
 !!! reto "El reto de la unidad"
-    **Descubre, en tu laboratorio, qué puertos abiertos esconde un objetivo.** Vas a construir un escáner con severidad e informe.
+    **Haz un ejercicio rojo-azul completo.** Descubre qué expone un objetivo, audita su web, y comprueba que desde el lado defensor se puede ver lo que hiciste.
 
 ```mermaid
 flowchart TB
-    A["Terminología y ética<br/>del hacking"] --> B["Fases del pentest"]
-    B --> C["socket: sondear<br/>un puerto"]
-    C --> D["Escaneo concurrente<br/>de rangos"]
-    D --> E["Clasificar por<br/>severidad"]
-    B --> F["Equipos Rojo/Azul<br/>y MITRE ATT&CK"]
-    D --> P["RETO<br/>Escáner de puertos"]
-    E --> P
-    style P fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    A["Terminología y<br/>marco legal"] --> B["Fases del pentest"]
+    B --> C["Reconocimiento<br/>y enumeración"]
+    C --> L1["LAB 1<br/>Reconocimiento"]
+    C --> D["Severidad<br/>e informe"]
+    D --> W["Auditoría<br/>de una web"]
+    W --> L2["LAB 2<br/>Auditoría web"]
+    B --> E["Rojo, Azul, Púrpura<br/>y MITRE ATT&CK"]
+    E --> L3["LAB 3<br/>Rojo contra Azul"]
+    style L1 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    style L2 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    style L3 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
     style A fill:#dbeafe,color:#1e3a8a,stroke:#3b82f6,stroke-width:2px
 ```
 
-**Qué sabrás hacer al terminar:** distinguir hacking ético de delito informático, y las fases de un pentest · usar `socket` para sondear si un puerto está abierto · escanear rangos de puertos de forma concurrente con `concurrent.futures` · clasificar hallazgos por severidad y redactar un informe · situar el marco MITRE ATT&CK y los equipos Rojo/Azul/Púrpura · construir un escáner de puertos con CLI, tipado y probado.
+**Qué sabrás hacer al terminar:** distinguir hacking ético de delito informático y situar las fases de un pentest · descubrir equipos, puertos y servicios con `nmap` y clasificar lo hallado por severidad · redactar un hallazgo con evidencia y recomendación · auditar la configuración de una web · detectar un escaneo en los registros y relacionarlo con MITRE ATT&CK · explicar qué hace cada equipo (Rojo, Azul, Púrpura).
 
-**Cómo se trabaja (aula invertida):** lees la sección y ejecutas los ejemplos antes de clase, **siempre contra `127.0.0.1`** → en clase practicas en el laboratorio, en parejas, con el profesorado supervisando.
+**Cómo se trabaja (aula invertida):** lees la sección antes de clase → en clase haces el lab en parejas, **siempre dentro del laboratorio**, con el profesorado supervisando, y resuelves sus ejercicios.
 
 ---
 
@@ -49,7 +52,7 @@ flowchart LR
 ```
 
 !!! warning "Sin autorización por escrito, no hay pentest: hay delito"
-    La diferencia entre un profesional de la ciberseguridad y un delincuente **no es la técnica** — es exactamente la misma. La diferencia es el **permiso**. Ni "solo estaba mirando" ni "no hice daño" son defensa legal.
+    La diferencia entre un profesional de la ciberseguridad y un delincuente **no es la técnica** — es exactamente la misma. La diferencia es el **permiso**. Ni «solo estaba mirando» ni «no hice daño» son defensa legal.
 
 ---
 
@@ -63,165 +66,87 @@ flowchart LR
     Pe --> I["5 · Informe<br/>hallazgos + remediación"]
 ```
 
-Esta unidad se centra en la **fase 2: enumeración** — descubrir qué servicios están escuchando, que es el paso previo (y el más programable) antes de cualquier otra cosa.
+En esta unidad trabajas las fases **1, 2 y 5** — reconocer, enumerar e informar — y la defensa que las detecta. La explotación queda fuera del curso: para entender el riesgo basta saber **qué está expuesto y por qué es peligroso**.
 
 ---
 
-## 3. `socket`: la herramienta de esta unidad
+## 3. Reconocimiento y enumeración
 
-Un **socket** es el punto de conexión entre dos programas en red. Sondear si un puerto está abierto es, en esencia, intentar conectar y ver qué pasa.
+- **Pasivo:** información pública, sin tocar el objetivo (buscadores, registros DNS, certificados).
+- **Activo:** interactúas con el objetivo (lo escaneas) y **dejas rastro**.
 
-```python title="socket_basico.py"
-import socket
+Un servicio de red escucha en un **puerto** (`22` SSH, `80` HTTP, `443` HTTPS, `5432` PostgreSQL…). Al sondear un puerto TCP puede ocurrir:
 
-def puerto_abierto(host: str, puerto: int, timeout: float = 0.5) -> bool:
-    """True si hay algo escuchando en host:puerto. SOLO contra tu laboratorio."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:   # (1)!
-        s.settimeout(timeout)                                       # (2)!
-        return s.connect_ex((host, puerto)) == 0                    # (3)!
+| Estado | Qué ha pasado | Qué significa |
+|---|---|---|
+| **Abierto** | El servidor acepta la conexión | Hay un servicio escuchando |
+| **Cerrado** | El servidor responde rechazando | Alcanzable, pero sin servicio |
+| **Filtrado** | No hay respuesta | Un cortafuegos descarta el tráfico |
 
-print(puerto_abierto("127.0.0.1", 80))
-print(puerto_abierto("127.0.0.1", 65432))
-```
+Dos técnicas que verás:
 
-1.  El `with` garantiza que el socket **se cierra** aunque haya error. `AF_INET` = IPv4, `SOCK_STREAM` = TCP.
-2.  Sin `timeout`, un puerto filtrado dejaría el escaneo colgado indefinidamente. Medio segundo basta en red local.
-3.  `connect_ex` devuelve `0` si conecta (abierto) y un código de error si no, **sin lanzar excepción** — por eso es cómodo para escanear muchos puertos seguidos.
+- **Escaneo de conexión completa:** se abre la conexión TCP entera. Es lo que hace el escáner del lab.
+- **Banner grabbing:** leer lo que el servicio «dice» al conectar (nombre y versión) para identificarlo.
 
-```text title="Salida"
-False
-False
-```
+**`nmap`** es la navaja suiza: descubre equipos vivos (`-sn`), puertos abiertos y, con `-sV`, **la versión** de cada servicio. Un servicio con versión conocida se cruza con bases de vulnerabilidades (la NVD que viste en la UT2).
 
-> En tu equipo, casi ningún puerto está abierto por defecto — por eso ambas salen `False`. Vamos a comprobarlo con un puerto que **sí** está abierto de verdad.
-
-### 3.1 Comprobación con un servidor real
-
-```python title="socket_con_servidor.py"
-import socket, threading, time
-
-def servidor_de_prueba() -> None:
-    """Levanta un servidor TCP mínimo en el puerto 8765, solo para esta demo."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.bind(("127.0.0.1", 8765))
-    s.listen(1)
-    s.settimeout(3)
-    try:
-        conn, _ = s.accept()
-        conn.close()
-    except socket.timeout:
-        pass
-
-def puerto_abierto(host: str, puerto: int, timeout: float = 0.5) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        return s.connect_ex((host, puerto)) == 0
-
-hilo = threading.Thread(target=servidor_de_prueba, daemon=True)
-hilo.start()
-time.sleep(0.3)   # da tiempo a que el servidor arranque
-
-print("puerto 8765 (con servidor):", puerto_abierto("127.0.0.1", 8765))
-print("puerto 8766 (sin nada):    ", puerto_abierto("127.0.0.1", 8766))
-```
-
-```text title="Salida"
-puerto 8765 (con servidor): True
-puerto 8766 (sin nada):     False
-```
-
-!!! analogia "Analogía"
-    Sondear un puerto es como llamar a una puerta: si alguien responde, hay "algo" detrás (abierto); si nadie contesta en un tiempo razonable, asumes que no hay nadie (cerrado). No sabes **qué** hay detrás todavía — solo que la puerta responde.
-
-!!! reto "Reto rápido 1"
-    ¿Por qué el ejemplo usa `SO_REUSEADDR`? Pista: intenta ejecutar dos veces seguidas un servidor en el mismo puerto sin cerrar bien el anterior y verás el error que evita.
+> **Lo harás en el Lab 1:** descubrir equipos y servicios con `nmap` y con el escáner del lab, y comprobar que el escáner **se niega** a salir del laboratorio.
 
 ---
 
-## 4. Escanear un rango: hazlo rápido con concurrencia
+## 4. Clasificar por severidad e informar
 
-Sondear puertos **uno a uno**, en secuencia, es lento: 1000 puertos × 0.5 s de timeout = más de 8 minutos. La solución: sondearlos **en paralelo**.
+No todos los puertos abiertos preocupan igual. Criterios para puntuar un hallazgo:
 
-```python title="escaneo_concurrente.py"
-from concurrent.futures import ThreadPoolExecutor
-import socket, time
+| Criterio | Pregunta |
+|---|---|
+| **Exposición** | ¿Quién llega a él? (la red del lab, toda la empresa, Internet) |
+| **Cifrado** | ¿El tráfico va en claro? (Telnet, FTP, HTTP) |
+| **Autenticación** | ¿Pide credenciales? ¿Son por defecto? |
+| **Versión** | ¿Está obsoleta o tiene vulnerabilidades conocidas? |
+| **Valor del activo** | ¿Qué hay detrás? (una base de datos pesa más que una web estática) |
 
-def puerto_abierto(host: str, puerto: int, timeout: float = 0.3) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        return s.connect_ex((host, puerto)) == 0
+Referencia rápida:
 
-def escanea(host: str, puertos: list[int]) -> list[int]:
-    with ThreadPoolExecutor(max_workers=50) as ex:
-        resultados = ex.map(lambda p: (p, puerto_abierto(host, p)), puertos)
-    return sorted(p for p, abierto in resultados if abierto)
+| Severidad | Ejemplos |
+|---|---|
+| 🔴 **ALTA** | Telnet (23), FTP (21), bases de datos (3306, 5432) o RDP (3389) abiertos a toda la red |
+| 🟠 **MEDIA** | SSH (22) con contraseña, HTTP (80) sin TLS |
+| 🟢 **BAJA / INFO** | HTTPS (443) bien configurado |
 
-t0 = time.time()
-abiertos = escanea("127.0.0.1", list(range(20, 100)))
-print("Puertos abiertos:", abiertos)
-print(f"Tiempo: {time.time() - t0:.2f}s para {100-20} puertos")
-```
+Un buen **hallazgo** en el informe tiene siempre cuatro partes:
 
-```text title="Salida"
-Puertos abiertos: []
-Tiempo: 0.05s para 80 puertos
-```
+1. **Qué** (puerto, servicio, versión) y **dónde** (host).
+2. **Evidencia:** la salida del comando que lo demuestra.
+3. **Severidad** y por qué.
+4. **Recomendación** concreta de remediación.
 
-> Como es I/O (esperar respuestas de red, no cálculo), los hilos (`ThreadPoolExecutor`) sirven perfectamente aunque Python tenga el GIL — mientras un hilo espera respuesta, otro puede seguir. Con 50 hilos en paralelo, 80 puertos tardan **milisegundos**, no 24 segundos.
+!!! reto "Para pensar"
+    Un cliente tiene el puerto 3389 (escritorio remoto) abierto **a Internet**. ¿Por qué es especialmente peligroso? Pista: piensa en la fuerza bruta de la UT4 sin un segundo factor.
 
 ---
 
-## 5. Clasificar por severidad
+## 5. Auditoría de una aplicación web
 
-No todos los puertos abiertos son igual de preocupantes. Un puerto 443 (HTTPS) abierto es normal; un 23 (Telnet, sin cifrar) es una alarma.
+Muchos fallos web no son de código sino de **configuración**: es la categoría *Security Misconfiguration* del OWASP Top 10. Tres comprobaciones sencillas y reveladoras:
 
-```python title="severidad.py"
-INSEGUROS = {21, 23, 25, 135, 445, 3389}   # FTP, Telnet, SMTP abierto, RPC, SMB, RDP
-REVISAR = {80, 8080, 110, 143}              # HTTP sin TLS, IMAP/POP3 sin cifrar
+| Comprobación | Qué busca | Por qué importa |
+|---|---|---|
+| **Cabeceras de seguridad** | Que el servidor las envíe | Instruyen al navegador para frenar ataques |
+| **Versión expuesta** | `Server: nginx/1.x.y` | Dice al atacante qué vulnerabilidades probar |
+| **Listado de directorios** | Que `/backup/` se pueda listar | Puede regalar copias, credenciales o código |
 
-def severidad(puerto: int) -> str:
-    if puerto in INSEGUROS:
-        return "INSEGURO"
-    if puerto in REVISAR:
-        return "REVISAR"
-    return "OK"
+Las cabeceras que auditarás:
 
-for p in (23, 80, 443, 3389):
-    print(f"{p:5} -> {severidad(p)}")
-```
+| Cabecera | Qué hace |
+|---|---|
+| `X-Content-Type-Options: nosniff` | Impide que el navegador «adivine» tipos de contenido |
+| `X-Frame-Options: DENY` | Evita que otra web te incrustes en un marco (*clickjacking*) |
+| `Content-Security-Policy` | Limita desde dónde se cargan scripts y recursos |
+| `Referrer-Policy` | Controla qué información de origen se envía |
+| `Strict-Transport-Security` | Obliga a usar HTTPS (solo tiene efecto sobre HTTPS) |
 
-```text title="Salida"
-   23 -> INSEGURO
-   80 -> REVISAR
-  443 -> OK
- 3389 -> INSEGURO
-```
-
-### 5.1 Del listado al informe
-
-```python title="informe_severidad.py"
-def clasificar(abiertos: list[int]) -> dict[int, str]:
-    return {p: severidad(p) for p in abiertos}
-
-def informe(clasificado: dict[int, str]) -> list[str]:
-    orden = {"INSEGURO": 0, "REVISAR": 1, "OK": 2}
-    return [f"{p}: {sev}" for p, sev in
-            sorted(clasificado.items(), key=lambda kv: (orden[kv[1]], kv[0]))]
-
-for linea in informe(clasificar([443, 23, 80, 3389])):
-    print(linea)
-```
-
-```text title="Salida"
-23: INSEGURO
-3389: INSEGURO
-80: REVISAR
-443: OK
-```
-
-!!! reto "Reto rápido 2"
-    Un cliente tiene el puerto 3389 (RDP, escritorio remoto) abierto **a Internet**. ¿Por qué es especialmente peligroso? Pista: piensa en fuerza bruta (UT2) combinada con este hallazgo.
+> **Lo harás en el Lab 2:** auditar una web mal configurada y otra correcta, corregir la mala y comprobar la mejora.
 
 ---
 
@@ -229,11 +154,27 @@ for linea in informe(clasificar([443, 23, 80, 3389])):
 
 | Equipo | Rol |
 |---|---|
-| **Rojo (Red Team)** | Ataca (simulado) para encontrar fallos — lo que has practicado aquí |
-| **Azul (Blue Team)** | Defiende y detecta — lo que practicaste en la UT2 |
+| **Rojo (Red Team)** | Ataca (simulado) para encontrar fallos — lo que haces en el Lab 1 |
+| **Azul (Blue Team)** | Defiende y detecta — lo que hiciste en la UT2 y harás en el Lab 3 |
 | **Púrpura (Purple Team)** | Ambos colaboran para mejorar juntos |
 
-**MITRE ATT&CK** es un catálogo público de técnicas de ataque reales, organizado por fases (reconocimiento, acceso inicial, persistencia…). Un escaneo de puertos se clasifica dentro de la técnica de **Reconocimiento activo** (T1595). Sirve como vocabulario común entre atacantes (simulados) y defensores.
+**MITRE ATT&CK** es un catálogo público de técnicas de ataque reales, organizado por fases. Da vocabulario común entre atacantes (simulados) y defensores. Un escaneo se etiqueta así:
+
+- **T1595 · Active Scanning:** reconocimiento activo desde fuera.
+- **T1046 · Network Service Discovery:** descubrir servicios desde dentro de la red.
+
+### 6.1 Cómo se detecta un escaneo
+
+Un escaneo tiene una huella clara en los registros: **una misma IP origen toca muchos puertos distintos en muy poco tiempo**. La regla de detección tiene dos parámetros:
+
+| Parámetro | Efecto si lo bajas | Efecto si lo subes |
+|---|---|---|
+| **Umbral** (nº de puertos distintos) | Más falsas alarmas (un cliente legítimo usa varios servicios) | Se te escapan escaneos pequeños |
+| **Ventana** (segundos) | Solo ves escaneos rapidísimos | Aumentan las falsas alarmas |
+
+Un atacante paciente puede escanear **despacio** (pocos puertos cada vez) y quedar por debajo de la ventana: es un **falso negativo**. Detectar bien exige afinar y combinar señales.
+
+> **Lo harás en el Lab 3:** escanear como equipo rojo, detectar como equipo azul y afinar umbral y ventana.
 
 ---
 
@@ -241,398 +182,18 @@ for linea in informe(clasificar([443, 23, 80, 3389])):
 
 | Error | Causa | Solución |
 |---|---|---|
-| El escaneo se queda colgado | Sin `timeout` en el socket | `s.settimeout(...)` siempre |
-| `OSError: Address already in use` | Reiniciar un servidor de prueba sin `SO_REUSEADDR` | `s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)` |
-| El escaneo tarda una eternidad | Sondear uno a uno, en secuencia | `ThreadPoolExecutor` para paralelizar |
-| Falsos "cerrados" | `timeout` demasiado corto en red lenta | Ajusta el timeout al contexto (más alto en redes reales, más bajo en local) |
-| Escanear algo que no es tuyo | — | **Nunca.** Solo `127.0.0.1` o tu laboratorio |
-
----
-
-## 8. Actividades: de lo más sencillo a preguntas tipo examen
-
-> Todo contra `127.0.0.1` o tu laboratorio Docker. Librerías reales: `socket`, `concurrent.futures`, `ssl`.
-
-**1 · 🟢 Severidad de un puerto** — `severidad(p: int) -> str`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def severidad(p: int) -> str:
-    if p in {21, 23, 25, 135, 445, 3389}: return "INSEGURO"
-    if p in {80, 8080, 110, 143}: return "REVISAR"
-    return "OK"
-```
-</details>
-
-**2 · 🟢 Rango de puertos válido** — `rango(ini: int, fin: int) -> list[int]`, lanza `ValueError` si `ini > fin`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def rango(ini: int, fin: int) -> list[int]:
-    if ini > fin:
-        raise ValueError("ini > fin")
-    return list(range(ini, fin + 1))
-```
-</details>
-
-**3 · 🟢 Nombre de servicio conocido** — `servicio_de(puerto: int) -> str` para 22/80/443/3389, `"desconocido"` si no.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def servicio_de(puerto: int) -> str:
-    return {22: "SSH", 80: "HTTP", 443: "HTTPS", 3389: "RDP"}.get(puerto, "desconocido")
-```
-</details>
-
-**4 · 🟢 ¿Puerto abierto?** — `puerto_abierto(host, puerto, timeout=0.5) -> bool` con `socket`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import socket
-def puerto_abierto(host: str, puerto: int, timeout: float = 0.5) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        return s.connect_ex((host, puerto)) == 0
-```
-</details>
-
-**5 · 🟡 Escaneo secuencial** — `escanea_secuencial(host, puertos) -> list[int]`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def escanea_secuencial(host: str, puertos: list[int]) -> list[int]:
-    return sorted(p for p in puertos if puerto_abierto(host, p, 0.2))
-```
-</details>
-
-**6 · 🟡 Escaneo concurrente** — `escanea(host, puertos) -> list[int]` con `ThreadPoolExecutor`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-from concurrent.futures import ThreadPoolExecutor
-def escanea(host: str, puertos: list[int]) -> list[int]:
-    with ThreadPoolExecutor(max_workers=50) as ex:
-        res = ex.map(lambda p: (p, puerto_abierto(host, p, 0.2)), puertos)
-    return sorted(p for p, ok in res if ok)
-```
-</details>
-
-**7 · 🟡 Clasificar abiertos** — `clasificar(abiertos: list[int]) -> dict[int,str]`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def clasificar(abiertos: list[int]) -> dict[int, str]:
-    return {p: severidad(p) for p in abiertos}
-```
-</details>
-
-**8 · 🟡 Contar por severidad** — `resumen(clasificado: dict[int,str]) -> dict[str,int]`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-from collections import Counter
-def resumen(clasificado: dict[int, str]) -> dict[str, int]:
-    return dict(Counter(clasificado.values()))
-```
-</details>
-
-**9 · 🟠 Informe ordenado por gravedad** — `informe(clasificado) -> list[str]`, INSEGURO primero.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def informe(clasificado: dict[int, str]) -> list[str]:
-    orden = {"INSEGURO": 0, "REVISAR": 1, "OK": 2}
-    return [f"{p}: {s}" for p, s in sorted(clasificado.items(), key=lambda kv: (orden[kv[1]], kv[0]))]
-```
-</details>
-
-**10 · 🟠 Solo los graves** — `solo_inseguros(clasificado: dict[int,str]) -> list[int]`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def solo_inseguros(clasificado: dict[int, str]) -> list[int]:
-    return sorted(p for p, s in clasificado.items() if s == "INSEGURO")
-```
-</details>
-
-**11 · 🟠 Comparar dos escaneos** — `nuevos_puertos(anterior: list[int], actual: list[int]) -> list[int]`: puertos que se han abierto desde el último escaneo (detección de cambios, como el HIDS de la UT1).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def nuevos_puertos(anterior: list[int], actual: list[int]) -> list[int]:
-    return sorted(set(actual) - set(anterior))
-```
-</details>
-
-**12 · 🔴 Tiempo estimado de un escaneo** — `tiempo_estimado(n_puertos: int, hilos: int, timeout: float) -> float`: cuánto tardaría en el peor caso (todo cerrado).
-<details class="sol"><summary>Solución</summary>
-
-```python
-import math
-def tiempo_estimado(n_puertos: int, hilos: int, timeout: float) -> float:
-    tandas = math.ceil(n_puertos / hilos)
-    return round(tandas * timeout, 2)
-```
-</details>
-
-**13 · 🔴 Banner grabbing simplificado** — `intenta_leer_banner(host, puerto, timeout=1.0) -> str`: conecta y lee hasta 100 bytes que el servicio pueda enviar al conectar (sin enviar nada), o `""` si no hay nada.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import socket
-def intenta_leer_banner(host: str, puerto: int, timeout: float = 1.0) -> str:
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
-            s.connect((host, puerto))
-            datos = s.recv(100)
-            return datos.decode(errors="replace")
-    except (socket.timeout, OSError):
-        return ""
-```
-</details>
-
-**14 · 🔴 Validar un objetivo de laboratorio** — `es_objetivo_valido(host: str) -> bool`: solo permite `127.0.0.1`, `localhost` o direcciones que empiecen por `10.0.20.` (tu red de laboratorio).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def es_objetivo_valido(host: str) -> bool:
-    return host in ("127.0.0.1", "localhost") or host.startswith("10.0.20.")
-```
-</details>
-
-**15 · 🔴 Escaneo con guardarraíl ético** — `escaneo_seguro(host, puertos) -> list[int]`: usa `es_objetivo_valido`; si el host no es válido, lanza `ValueError` en vez de escanear.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def escaneo_seguro(host: str, puertos: list[int]) -> list[int]:
-    if not es_objetivo_valido(host):
-        raise ValueError(f"objetivo no autorizado: {host}")
-    return escanea(host, puertos)
-```
-</details>
-
----
-
-## 9. Reto resuelto, paso a paso — Escáner de puertos con informe
-
-Te piden auditar (en tu propio laboratorio) qué servicios expone un servidor de pruebas, y entregar un informe priorizado por gravedad.
-
-```mermaid
-flowchart LR
-    H["host + rango"] --> V["valida objetivo"]
-    V --> S["escanea<br/>(concurrente)"]
-    S --> C["clasifica<br/>por severidad"]
-    C --> Inf["informe"]
-```
-
-**Paso 1 — Sondeo de un puerto, con validación del objetivo.**
-
-```python title="escaner.py"
-import socket
-
-def es_objetivo_valido(host: str) -> bool:
-    """Solo laboratorio: localhost o la red 10.0.20.0/24."""
-    return host in ("127.0.0.1", "localhost") or host.startswith("10.0.20.")
-
-def puerto_abierto(host: str, puerto: int, timeout: float = 0.5) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        return s.connect_ex((host, puerto)) == 0
-```
-
-**Paso 2 — Escaneo concurrente, con el guardarraíl ético incorporado.**
-
-```python title="escaner.py (continúa)"
-from concurrent.futures import ThreadPoolExecutor
-
-def escanear(host: str, puertos: list[int], timeout: float = 0.3) -> list[int]:
-    if not es_objetivo_valido(host):
-        raise ValueError(f"objetivo no autorizado: {host} (solo laboratorio)")
-    with ThreadPoolExecutor(max_workers=50) as ex:
-        resultados = ex.map(lambda p: (p, puerto_abierto(host, p, timeout)), puertos)
-    return sorted(p for p, abierto in resultados if abierto)
-```
-
-**Paso 3 — Clasificar por severidad.**
-
-```python title="escaner.py (continúa)"
-INSEGUROS = {21, 23, 25, 135, 445, 3389}
-REVISAR = {80, 8080, 110, 143}
-
-def severidad(puerto: int) -> str:
-    if puerto in INSEGUROS: return "INSEGURO"
-    if puerto in REVISAR: return "REVISAR"
-    return "OK"
-
-def clasificar(abiertos: list[int]) -> dict[int, str]:
-    return {p: severidad(p) for p in abiertos}
-```
-
-**Paso 4 — Generar el informe.**
-
-```python title="escaner.py (continúa)"
-def generar_informe(host: str, clasificado: dict[int, str]) -> list[str]:
-    orden = {"INSEGURO": 0, "REVISAR": 1, "OK": 2}
-    lineas = [f"Informe de {host}", "=" * 40]
-    for p, s in sorted(clasificado.items(), key=lambda kv: (orden[kv[1]], kv[0])):
-        lineas.append(f"[{s:9}] puerto {p}")
-    if not clasificado:
-        lineas.append("(ningún puerto abierto en el rango escaneado)")
-    return lineas
-```
-
-**Paso 5 — CLI con `argparse`.**
-
-```python title="escaner.py (continúa)"
-import argparse
-
-def main() -> None:
-    ap = argparse.ArgumentParser(prog="escaner", description="Escáner de puertos de laboratorio")
-    ap.add_argument("host")
-    ap.add_argument("--desde", type=int, default=1)
-    ap.add_argument("--hasta", type=int, default=1024)
-    args = ap.parse_args()
-
-    puertos = list(range(args.desde, args.hasta + 1))
-    abiertos = escanear(args.host, puertos)
-    for linea in generar_informe(args.host, clasificar(abiertos)):
-        print(linea)
-
-if __name__ == "__main__":
-    main()
-```
-
-**Paso 6 — Pruébalo en Docker: escanea un contenedor objetivo, en red aislada, sin `sudo`.**
-
-```yaml title="docker-compose.yml"
-services:
-  objetivo:
-    image: nginx:alpine          # abre el puerto 80
-  atacante:
-    image: python:3.12-alpine
-    depends_on: [objetivo]
-    volumes: ["./escaner.py:/escaner.py"]
-    command: sleep infinity
-networks:
-  default:
-    internal: true               # red aislada, sin salida a Internet
-```
-
-```bash title="Ejecutar"
-docker compose up -d
-docker compose exec atacante python3 /escaner.py objetivo --desde 1 --hasta 200
-docker compose down
-```
-
-```text title="Salida esperada"
-Informe de objetivo
-========================================
-[OK       ] puerto 80
-```
-
-<details class="sol"><summary>📄 escaner.py completo</summary>
-
-```python
-import argparse, socket
-from concurrent.futures import ThreadPoolExecutor
-
-INSEGUROS = {21, 23, 25, 135, 445, 3389}
-REVISAR = {80, 8080, 110, 143}
-
-def es_objetivo_valido(host: str) -> bool:
-    return host in ("127.0.0.1", "localhost") or host.startswith("10.0.20.") or host == "objetivo"
-
-def puerto_abierto(host: str, puerto: int, timeout: float = 0.5) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.settimeout(timeout)
-        return s.connect_ex((host, puerto)) == 0
-
-def escanear(host: str, puertos: list[int], timeout: float = 0.3) -> list[int]:
-    if not es_objetivo_valido(host):
-        raise ValueError(f"objetivo no autorizado: {host} (solo laboratorio)")
-    with ThreadPoolExecutor(max_workers=50) as ex:
-        resultados = ex.map(lambda p: (p, puerto_abierto(host, p, timeout)), puertos)
-    return sorted(p for p, abierto in resultados if abierto)
-
-def severidad(puerto: int) -> str:
-    if puerto in INSEGUROS: return "INSEGURO"
-    if puerto in REVISAR: return "REVISAR"
-    return "OK"
-
-def clasificar(abiertos: list[int]) -> dict[int, str]:
-    return {p: severidad(p) for p in abiertos}
-
-def generar_informe(host: str, clasificado: dict[int, str]) -> list[str]:
-    orden = {"INSEGURO": 0, "REVISAR": 1, "OK": 2}
-    lineas = [f"Informe de {host}", "=" * 40]
-    for p, s in sorted(clasificado.items(), key=lambda kv: (orden[kv[1]], kv[0])):
-        lineas.append(f"[{s:9}] puerto {p}")
-    if not clasificado:
-        lineas.append("(ningún puerto abierto en el rango escaneado)")
-    return lineas
-
-def main() -> None:
-    ap = argparse.ArgumentParser(prog="escaner", description="Escáner de puertos de laboratorio")
-    ap.add_argument("host")
-    ap.add_argument("--desde", type=int, default=1)
-    ap.add_argument("--hasta", type=int, default=1024)
-    args = ap.parse_args()
-    abiertos = escanear(args.host, list(range(args.desde, args.hasta + 1)))
-    for linea in generar_informe(args.host, clasificar(abiertos)):
-        print(linea)
-
-if __name__ == "__main__":
-    main()
-```
-</details>
-
----
-
-## 10. Reto para ti (propuesto, sin solución)
-
-### 🎯 Escáner multi-objetivo con banner grabbing
-
-Amplía tu escáner para auditar **varios contenedores del laboratorio a la vez**, e identifica qué servicio hay detrás de cada puerto abierto leyendo su *banner* (lo que el servicio dice al conectar, cuando lo dice).
-
-```mermaid
-flowchart TB
-    subgraph "Red de laboratorio (internal: true)"
-    O1["objetivo-web<br/>nginx"]
-    O2["objetivo-ftp<br/>servicio inseguro"]
-    A["atacante<br/>(tu código)"]
-    end
-    A -->|escanea| O1
-    A -->|escanea| O2
-```
-
-**Objetivo.** Un `docker-compose.yml` con **al menos dos** objetivos distintos (por ejemplo `nginx` y algún servicio que hable al conectar, como un `redis` o un pequeño servidor de eco) en una red `internal: true`. Tu escáner recorre una lista de hosts, escanea cada uno, y para cada puerto abierto intenta leer el banner (ejercicio 13) para enriquecer el informe.
-
-**Requisitos**
-
-- CLI: `python escaner_multi.py objetivo1 objetivo2 --desde 1 --hasta 1024`.
-- Reutiliza `escanear`, `clasificar`, `generar_informe` y `intenta_leer_banner` de la sección anterior y del ejercicio 13.
-- El informe final agrupa por host, y dentro de cada host ordena por severidad.
-- Código tipado, `mypy` limpio.
-- Nada de `sudo`: todo en `docker compose up`, red `internal: true`.
-
-**Criterios de aceptación**
-
-1. Escanea correctamente **más de un** host en la misma ejecución.
-2. Si un banner no se puede leer (timeout), el informe lo indica como `(sin banner)` en vez de fallar.
-3. El objetivo no válido (fuera del laboratorio) sigue lanzando `ValueError` como en el reto resuelto.
-
-**Pistas** (no solución): itera la lista de hosts y reutiliza `escanear` una vez por host · para el banner, recuerda que muchos servicios (como nginx) **no** envían nada hasta que tú hablas primero — está bien que la mayoría de banners salgan vacíos, es información real.
-
-**Si te sobra tiempo:** añade una opción `--formato json` que exporte el informe completo como JSON · investiga cómo un escáner real (Nmap) infiere el sistema operativo por las peculiaridades de la pila TCP/IP (esto no lo vas a programar, solo investigar y explicar en una frase).
-
-> Esto es justo el tipo de reto que resolverás en el **test práctico**.
+| Escanear algo que no es tuyo | Falta de alcance definido | **Nunca.** Solo el laboratorio autorizado |
+| Confundir «cerrado» con «filtrado» | Interpretar mal la respuesta | Cerrado = rechaza; filtrado = silencio de un cortafuegos |
+| Informe que solo lista puertos | Sin evidencia ni recomendación | Cada hallazgo: qué, evidencia, severidad y remedio |
+| Fiarse de una sola herramienta | Cada escáner ve y puntúa distinto | Contrastar (`nmap` y el escáner del lab) |
+| Detección que dispara con todo | Umbral demasiado bajo | Afinar con tráfico legítimo de referencia |
+| Decir «no me detectaron» sin más | No comprobar el lado azul | Mirar los registros: ¿qué rastro dejé? |
 
 ---
 
 ## 🧪 Laboratorios en Docker (RA5)
 
-Hasta aquí has escrito el escáner en Python. Ahora lo usas **dentro de un laboratorio cerrado**: lo que escanees, lo auditas y lo detectas desde el otro lado. Son **tres laboratorios de unas 2 h cada uno** (6 h de las 20 h de la unidad; el resto es teoría y el proyecto), en orden: **reconocer → auditar → detectar**.
+Los tres laboratorios se hacen **dentro de un entorno cerrado**: lo que escaneas, lo auditas y lo detectas desde el otro lado. Cada lab acaba con sus **ejercicios**. Son **tres laboratorios de unas 2 h cada uno** (6 h de las 20 h de la unidad; el resto es teoría y el proyecto), en orden: **reconocer → auditar → detectar**.
 
 | Lab | Equipo | Qué haces | Duración | Red |
 |---|---|---|---|---|
@@ -679,7 +240,7 @@ nmap -sn 172.20.11.0/24          # ¿quién está vivo?
 nmap -sV 172.20.11.10-12         # ¿qué servicio y qué versión?
 ```
 
-**Paso 3 · Haz lo mismo con tu escáner** (el de la sección 9, con `socket` y concurrencia):
+**Paso 3 · Haz lo mismo con tu escáner** (escrito con `socket` y concurrencia; léelo para ver cómo sondea y lee el banner):
 
 ```bash
 python escaner.py 172.20.11.10 --puertos 1-1024
@@ -694,13 +255,22 @@ python escaner.py 8.8.8.8
 
 Debe negarse. Lee `objetivo_permitido()` y explica **por qué** es una buena práctica incluir ese control en una herramienta de pentesting.
 
-**Paso 5 · Informe.** Para cada puerto abierto: servicio, versión/banner, **severidad** (sección 5) y una recomendación. Un puerto de base de datos abierto a toda la red es un hallazgo aunque pida contraseña: ¿por qué?
+**Paso 5 · Informe.** Para cada puerto abierto: servicio, versión/banner, **severidad** (sección 4) y una recomendación. Un puerto de base de datos abierto a toda la red es un hallazgo aunque pida contraseña: ¿por qué?
 
 **Entregable:** `informe-reconocimiento.md` con la tabla *host · puerto · servicio · severidad · recomendación*.
 
 ```bash
 docker compose down -v
 ```
+
+#### ✏️ Ejercicios del Lab 1
+
+1. 🟢 **Tres estados.** Explica la diferencia entre puerto *abierto*, *cerrado* y *filtrado*. ¿Cuál de los tres no podrías distinguir de «el equipo no existe» y por qué?
+2. 🟢 **Dos comandos.** ¿Qué descubre `nmap -sn` y qué añade `nmap -sV`? ¿Por qué la versión importa para el informe?
+3. 🟡 **Contrasta.** Compara lo que encontró `nmap` con lo que encontró `escaner.py`. ¿Coinciden? Si no, explica la diferencia (puertos escaneados, banners, tiempos).
+4. 🟡 **Hallazgo completo.** Redacta el hallazgo del puerto de PostgreSQL con sus cuatro partes: qué y dónde, evidencia, severidad con criterios de la sección 4 y recomendación.
+5. 🟠 **¿Por qué se niega?** Lee `objetivo_permitido()` y explica qué protege. ¿Sustituye al permiso por escrito? Razona la respuesta.
+6. 🔴 **Alcance y reglas.** Escribe en 5-8 líneas el apartado «Alcance y reglas de enfrentamiento» de un pentest sobre este laboratorio: qué entra, qué no, horario, métodos permitidos y a quién avisar si algo falla.
 
 ---
 
@@ -734,14 +304,20 @@ docker compose exec auditor python auditor_web.py http://172.20.12.10
 
 **Paso 4 · Reflexiona.** `Strict-Transport-Security` solo tiene efecto sobre HTTPS, pero el lab sirve HTTP. ¿Cuenta como mejora real aquí? ¿Cuándo sí?
 
-!!! reto "Reto"
-    Amplía `auditor_web.py` con una comprobación nueva (por ejemplo, métodos HTTP permitidos con `OPTIONS`, o si responde `/.git/`) y añádela a la puntuación. Recuerda **tipar** y manejar con `try/except` los errores de red.
-
 **Entregable:** capturas de la puntuación antes y después, y el `nginx-inseguro.conf` corregido.
 
 ```bash
 docker compose down -v
 ```
+
+#### ✏️ Ejercicios del Lab 2
+
+1. 🟢 **Cabecera → función.** Une cada cabecera con lo que hace: `X-Frame-Options` · `Content-Security-Policy` · `X-Content-Type-Options` · `Strict-Transport-Security` · `Referrer-Policy`.
+2. 🟡 **Ordena por gravedad.** Ordena los fallos del servidor inseguro de más a menos graves y justifica el orden. ¿Por qué `config.bak` visible en `/backup/` pesa más que una cabecera ausente?
+3. 🟡 **Antes y después.** Corrige `nginx-inseguro.conf`, reinicia y audita de nuevo. ¿Qué puntuación consigues? Si no llegas a 100, explica qué te falta.
+4. 🟠 **HSTS en HTTP.** El lab sirve HTTP, no HTTPS. ¿Tiene sentido enviar `Strict-Transport-Security` aquí? ¿Cuándo sí?
+5. 🟠 **Más allá del listado.** Además de `config.bak`, ¿qué otros ficheros esperarías encontrar en un directorio expuesto (copias, credenciales, repositorios)? ¿Qué harías para evitarlo?
+6. 🔴 **Amplía el auditor.** Añade a `auditor_web.py` una comprobación nueva (métodos HTTP permitidos con `OPTIONS`, si responde `/.git/`…) y súmala a la puntuación. Gestiona los errores de red sin que el programa se caiga.
 
 ---
 
@@ -788,24 +364,26 @@ El detector marca una IP que toca **≥ 5 puertos distintos en ≤ 10 s** y la r
 docker compose down -v
 ```
 
----
+#### ✏️ Ejercicios del Lab 3
 
-### Actividades de los laboratorios
-
-1. 🟢 **Lab 1.** ¿Qué diferencia hay entre un puerto *abierto*, *cerrado* y *filtrado*? ¿Cuál de los tres puede devolver tu escáner?
-2. 🟡 **Lab 2.** Ordena por gravedad los fallos que encontró el auditor y justifica el orden.
-3. 🟡 **Lab 3.** ¿Qué dos datos del registro necesita el detector para distinguir un escaneo de tráfico normal?
-4. 🔴 **Integrador.** Si tu escáner del lab 1 se ejecutara contra el señuelo del lab 3, ¿en qué fase del pentest estás y qué técnica ATT&CK dejas en el rastro?
+1. 🟢 **El rastro.** ¿Qué dos datos de cada línea del registro necesita el detector para distinguir un escaneo de tráfico normal?
+2. 🟡 **Afina.** Prueba umbral 3, 5 y 8, y ventana 2, 10 y 60 s. Anota una tabla con el resultado de cada combinación. ¿Con cuál habría falsas alarmas? ¿Con cuál se te escaparía el escaneo?
+3. 🟡 **Falsa alarma.** Describe un cliente legítimo que dispararía la alerta (por ejemplo, una aplicación que usa varios servicios). ¿Cómo lo distinguirías de un atacante?
+4. 🟠 **Despacio.** Repite el escaneo en tandas pequeñas y espaciadas. ¿Lo detecta ahora? Explica el punto ciego y propón cómo cubrirlo.
+5. 🟠 **Fase y técnica.** ¿En qué fase del pentest estabas al escanear y qué técnica de ATT&CK dejas en el rastro: T1595 o T1046? Justifica la elección según desde dónde escaneas.
+6. 🔴 **Rojo y Azul, informe conjunto.** Redacta un informe púrpura de media página: qué hizo el equipo rojo, qué vio el azul, qué cambiarías (por ejemplo, una regla de cortafuegos de la UT3 que limite el ritmo de conexiones) y qué registrarías para investigar.
 
 ---
 
 ## Autoevaluación rápida (conceptos)
 
 <details><summary>1. ¿Qué diferencia legal hay entre un pentest y un ataque?</summary>La autorización explícita por escrito.</details>
-<details><summary>2. ¿Qué fase del pentest cubre esta unidad?</summary>Enumeración: descubrir qué servicios están escuchando.</details>
-<details><summary>3. ¿Por qué el escaneo concurrente es tanto más rápido que el secuencial?</summary>Porque muchas esperas de red se solapan en vez de sumarse una tras otra.</details>
-<details><summary>4. ¿Qué hace el equipo Rojo, y qué hace el Azul?</summary>Rojo ataca (simulado) para encontrar fallos; Azul defiende y detecta.</details>
-<details><summary>5. ¿Qué es MITRE ATT&CK?</summary>Un catálogo público de técnicas de ataque reales, organizado por fases.</details>
+<details><summary>2. ¿Qué fases del pentest trabajas en esta unidad?</summary>Reconocimiento, enumeración e informe; la explotación queda fuera del curso.</details>
+<details><summary>3. ¿Qué significa que un puerto esté «filtrado»?</summary>Que no hay respuesta: un cortafuegos descarta el tráfico.</details>
+<details><summary>4. ¿Qué cuatro partes debe tener un hallazgo en el informe?</summary>Qué y dónde, evidencia, severidad y recomendación.</details>
+<details><summary>5. ¿Qué hace el equipo Rojo, qué el Azul y qué el Púrpura?</summary>Rojo ataca (simulado), Azul defiende y detecta, Púrpura hace que colaboren.</details>
+<details><summary>6. ¿Cómo se ve un escaneo en los registros?</summary>Una misma IP toca muchos puertos distintos en muy poco tiempo.</details>
+<details><summary>7. ¿Qué es un falso negativo en la detección de escaneos?</summary>Un escaneo real que no salta la alerta, por ejemplo uno lento por debajo de la ventana.</details>
 
 ## Glosario
 
@@ -814,7 +392,9 @@ docker compose down -v
 | **Pentest** | Prueba de penetración: ataque simulado y autorizado para encontrar fallos. |
 | **Alcance (scope)** | Qué sistemas están autorizados a probarse. |
 | **Enumeración** | Fase de descubrir qué servicios/puertos expone un sistema. |
-| **Banner grabbing** | Leer lo que un servicio "dice" al conectar, para identificarlo. |
+| **Banner grabbing** | Leer lo que un servicio «dice» al conectar, para identificarlo. |
+| **Puerto abierto / cerrado / filtrado** | Acepta conexiones / las rechaza / no responde por un cortafuegos. |
+| **Cabecera de seguridad** | Instrucción HTTP que indica al navegador cómo protegerse. |
 | **MITRE ATT&CK** | Catálogo público de técnicas de ataque, organizado por fases. |
 | **Equipo Rojo / Azul / Púrpura** | Ataca (simulado) / defiende / colabora entre ambos. |
 

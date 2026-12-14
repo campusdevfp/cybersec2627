@@ -1,39 +1,40 @@
 # Unidad 4 · Riesgos, bastionado y autenticación
 
-> **Módulo:** CMO-314 · Ciberseguridad · **RA4** · **Duración:** 12 h · **Peso:** 15 % · **Herramienta:** Python 3 (tipado) + validación/excepciones · Docker Compose (labs)
+> **Módulo:** CMO-314 · Ciberseguridad · **RA4** · **Duración:** 12 h · **Peso:** 15 % · **Herramienta:** Docker Compose (3 laboratorios)
 
-Después de proteger datos, detectar ataques y filtrar tráfico, toca dar un paso atrás: **¿cuánto riesgo corre realmente la organización, y dónde conviene invertir?** Esta unidad va de medir el riesgo con números, y de la primera línea de defensa contra el acceso indebido: contraseñas fuertes y autenticación multifactor. La técnica de Python que vas a dominar es **validar entradas con excepciones** — rechazar con criterio los datos que no tienen sentido, en vez de dejar que el programa falle de formas imprevisibles.
+Después de proteger datos, detectar ataques y filtrar tráfico, toca dar un paso atrás: **¿cuánto riesgo corre realmente la organización, y dónde conviene invertir?** En esta unidad lo medirás, cerrarás lo que sobra en un servidor, **demostrarás con una auditoría que ha mejorado** y reforzarás el acceso con un segundo factor. Todo se hace en contenedores, así que puedes romper y repetir sin miedo.
 
 !!! reto "El reto de la unidad"
-    **Pon nota al riesgo y exige contraseñas decentes.** Vas a construir una herramienta que calcula el riesgo de un activo y valida contraseñas contra una política real.
+    **Deja un sistema inseguro en condiciones y demuéstralo.** Analiza sus riesgos, bastiónalo, comprueba con datos que ha mejorado y protege el acceso con MFA.
 
 ```mermaid
 flowchart TB
-    A["Activos, amenazas<br/>y vulnerabilidades"] --> B["Riesgo cualitativo<br/>y cuantitativo (ALE)"]
-    B --> C["Validación con<br/>try / raise"]
-    C --> D["Bastionado y<br/>políticas de contraseñas"]
+    A["Activos, amenazas<br/>y vulnerabilidades"] --> B["Riesgo: matriz y ALE<br/>+ tratamiento"]
+    B --> L1["LAB 1<br/>Análisis de riesgos"]
+    B --> C["Bastionado<br/>y contraseñas"]
+    C --> D["Auditoría:<br/>medir antes y después"]
+    D --> L2["LAB 2<br/>Bastionado y auditoría"]
     D --> E["Autenticación<br/>multifactor (MFA)"]
-    B --> P["RETO<br/>Riesgo y contraseñas"]
-    D --> P
-    style P fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    E --> L3["LAB 3<br/>MFA y fuerza bruta"]
+    style L1 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    style L2 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
+    style L3 fill:#d1fae5,color:#065f46,stroke:#10b981,stroke-width:3px
     style A fill:#dbeafe,color:#1e3a8a,stroke:#3b82f6,stroke-width:2px
 ```
 
-**Qué sabrás hacer al terminar:** distinguir activo, amenaza, vulnerabilidad e impacto · calcular riesgo cualitativo y cuantitativo (ALE) · **validar entradas** con `raise`/`try`/`except`, incluidas excepciones propias · diseñar una política de contraseñas y medir su fuerza · explicar los tres factores de autenticación y por qué el MFA los combina · construir una herramienta de auditoría de riesgo y contraseñas, tipada y probada.
+**Qué sabrás hacer al terminar:** distinguir activo, amenaza, vulnerabilidad e impacto · calcular riesgo cualitativo y cuantitativo (ALE) y elegir cómo tratarlo · aplicar medidas de bastionado a un servidor Linux y justificarlas · medir la seguridad de un sistema con Lynis, antes y después · explicar los factores de autenticación y configurar TOTP en SSH · defender un servicio de la fuerza bruta.
 
-**Cómo se trabaja (aula invertida):** lees la sección y ejecutas los ejemplos antes de clase → en clase resuelves las actividades y avanzas el reto en parejas.
+**Cómo se trabaja (aula invertida):** lees la sección antes de clase (cada una acaba diciendo en qué lab la vas a usar) → en clase haces el lab en parejas y resuelves sus ejercicios.
 
 ---
 
-## 1. Activos, amenazas, vulnerabilidades e impacto
-
-Ya viste amenaza/vulnerabilidad/riesgo en la UT1 (§1.2). Aquí lo llevamos a números:
+## 1. Riesgo: activos, amenazas, vulnerabilidades e impacto
 
 | Concepto | Pregunta que responde | Ejemplo |
 |---|---|---|
 | **Activo** | ¿Qué protegemos? | Base de datos de clientes |
 | **Amenaza** | ¿Qué puede pasarle? | Robo, ransomware, fallo eléctrico |
-| **Vulnerabilidad** | ¿Qué lo hace posible? | Servidor sin parchear |
+| **Vulnerabilidad** | ¿Qué lo hace posible? | Servidor sin parchear, contraseña `admin/admin` |
 | **Impacto** | ¿Cuánto duele si pasa? | Coste económico, legal, reputacional |
 
 ```mermaid
@@ -44,664 +45,173 @@ flowchart LR
     Ri --> Im["Impacto<br/>(cuánto duele)"]
 ```
 
-### 1.1 Riesgo cualitativo: una matriz simple
+Un activo se valora por tres propiedades (**C**onfidencialidad, **I**ntegridad y **D**isponibilidad): un servidor de pruebas puede ser poco confidencial y muy prescindible, y una base de datos de clientes lo contrario.
 
-```python title="matriz_riesgo.py"
-def nivel_riesgo(impacto: int, probabilidad: int) -> str:
-    """impacto y probabilidad en escala 1-5. Devuelve BAJO, MEDIO o ALTO."""
-    valor = impacto * probabilidad
-    if valor >= 15:
-        return "ALTO"
-    if valor >= 7:
-        return "MEDIO"
-    return "BAJO"
+### 1.1 Riesgo cualitativo: la matriz
 
-print(nivel_riesgo(impacto=5, probabilidad=4))   # servidor crítico, exploit conocido
-print(nivel_riesgo(impacto=3, probabilidad=3))   # riesgo moderado
-print(nivel_riesgo(impacto=2, probabilidad=2))   # riesgo menor
-```
+Se puntúan **probabilidad** e **impacto** de 1 a 5 y se multiplican:
 
-```text title="Salida"
-ALTO
-MEDIO
-BAJO
-```
+| Producto (P × I) | Nivel | Qué hacer |
+|:---:|:---:|---|
+| **15 – 25** | 🔴 ALTO | Actuar ya |
+| **7 – 14** | 🟠 MEDIO | Planificar medida |
+| **1 – 6** | 🟢 BAJO | Vigilar o aceptar |
 
-!!! reto "Reto rápido 1"
-    Un activo con impacto 5 (crítico) pero probabilidad 1 (rarísimo que pase) da `5×1=5` → `BAJO`. ¿Te parece razonable tratarlo igual que un riesgo bajo de verdad? ¿Qué matiz se pierde al reducirlo a un solo número?
+*Ejemplo:* servidor crítico con exploit público → impacto 5 × probabilidad 4 = **20 → ALTO**. Una web informativa con impacto 2 y probabilidad 2 = **4 → BAJO**.
 
----
+!!! warning "Lo que oculta un solo número"
+    Impacto 5 × probabilidad 1 = 5 → «BAJO», igual que impacto 1 × probabilidad 5. Pero no son lo mismo: uno es raro y catastrófico, el otro frecuente e inofensivo. Por eso se acompaña de criterio y no se decide solo con el número.
 
-## 2. Riesgo cuantitativo: la pérdida anual esperada (ALE)
+### 1.2 Riesgo cuantitativo: la pérdida anual esperada (ALE)
 
-El riesgo cualitativo (ALTO/MEDIO/BAJO) es rápido pero subjetivo. El cuantitativo lo pone en **euros**:
+El cualitativo es rápido pero subjetivo. El cuantitativo lo pone en **euros**:
 
 | Sigla | Significado | Fórmula |
 |---|---|---|
-| **SLE** | Single Loss Expectancy — pérdida por un solo incidente | `valor_activo × factor_exposición` |
-| **ARO** | Annualized Rate of Occurrence — veces al año que se espera que pase | (una estimación, p. ej. `0.5` = una vez cada 2 años) |
-| **ALE** | Annualized Loss Expectancy — pérdida anual esperada | `SLE × ARO` |
+| **SLE** | Pérdida por un solo incidente | `valor del activo × factor de exposición` |
+| **ARO** | Veces al año que se espera que ocurra | estimación (0,5 = una vez cada 2 años) |
+| **ALE** | Pérdida anual esperada | `SLE × ARO` |
 
-```python title="ale.py"
-def calcular_ale(valor_activo: float, factor_exposicion: float, aro: float) -> float:
-    """factor_exposicion en [0,1]: qué % del valor se pierde si el riesgo se materializa."""
-    sle = valor_activo * factor_exposicion
-    return round(sle * aro, 2)
-
-# Servidor de 100.000€, un incidente destruiría el 30% de su valor,
-# y se espera que pase una vez cada 2 años (ARO = 0.5)
-print(calcular_ale(valor_activo=100_000, factor_exposicion=0.3, aro=0.5))
-```
-
-```text title="Salida"
-15000.0
-```
-
-> Con el ALE puedes comparar: si una salvaguarda cuesta 3.000 €/año y reduce el ALE de 15.000 € a 4.000 €, **ahorra** 8.000 €/año. Es matemática de decisión, no intuición.
+*Ejemplo:* servidor de 100.000 €, un incidente destruye el 30 % (SLE = 30.000 €) y se espera uno cada dos años (ARO = 0,5) → **ALE = 15.000 €/año**.
 
 !!! analogia "Analogía"
-    El ALE es como calcular cuánto te compensa un seguro: si pagar la póliza te cuesta menos que la pérdida esperada, tiene sentido pagarla.
+    El ALE es como calcular cuánto te compensa un seguro: si la póliza cuesta menos que la pérdida esperada, tiene sentido pagarla.
+
+### 1.3 Tratamiento del riesgo y salvaguardas
+
+Calculado el riesgo, se decide qué hacer con él:
+
+| Estrategia | Qué significa | Ejemplo |
+|---|---|---|
+| **Mitigar** | Aplicar un control que reduzca probabilidad o impacto | Bastionar SSH, añadir MFA |
+| **Aceptar** | Documentar que es tolerable y convivir con él | Web informativa sin datos |
+| **Transferir** | Pasar el riesgo a un tercero | Seguro, servicio gestionado |
+| **Eliminar** | Quitar el activo o el servicio | Apagar un FTP que nadie usa |
+
+Lo que queda después de aplicar controles es el **riesgo residual**. Y una salvaguarda solo compensa si **el ahorro supera su coste**:
+
+`ahorro = ALE actual − ALE residual` → se implanta si `ahorro > coste anual de la salvaguarda`.
+
+> **Lo harás en el Lab 1:** inventario de activos, matriz de riesgos con ALE y tratamiento de los tres riesgos más altos.
 
 ---
 
-## 3. Validar entradas: `raise`, `try`/`except` y excepciones propias
+## 2. Bastionado
 
-Hasta ahora tus funciones asumían que los datos venían bien. En seguridad, **nunca** puedes asumir eso: un dato mal formado, negativo o fuera de rango debe **rechazarse explícitamente**, no colarse silenciosamente.
+**Bastionar** es reducir la superficie de ataque de un sistema: que solo exista, escuche y pueda hacerse lo imprescindible. Se apoya en cuatro ideas:
 
-```python title="validar_basico.py"
-def calcular_ale(valor_activo: float, factor_exposicion: float, aro: float) -> float:
-    if valor_activo < 0:
-        raise ValueError(f"el valor del activo no puede ser negativo: {valor_activo}")
-    if not 0 <= factor_exposicion <= 1:
-        raise ValueError(f"el factor de exposición debe estar en [0,1]: {factor_exposicion}")
-    if aro < 0:
-        raise ValueError(f"el ARO no puede ser negativo: {aro}")
-    return round(valor_activo * factor_exposicion * aro, 2)
-
-print(calcular_ale(100_000, 0.3, 0.5))   # válido
-
-try:
-    calcular_ale(100_000, 1.5, 0.5)       # factor_exposicion fuera de rango
-except ValueError as e:
-    print("Rechazado:", e)
-```
-
-```text title="Salida"
-15000.0
-Rechazado: el factor de exposición debe estar en [0,1]: 1.5
-```
-
-### 3.1 Excepciones propias: cuando `ValueError` se queda corto
-
-Puedes crear **tu propio tipo de excepción**, heredando de una ya existente, para que quien use tu código pueda capturar justo *ese* error:
-
-```python title="excepcion_propia.py"
-class RiesgoInvalidoError(ValueError):
-    """Se lanza cuando un parámetro de riesgo no tiene sentido."""
-    pass
-
-def valida_probabilidad(p: float) -> float:
-    if not 0 <= p <= 1:
-        raise RiesgoInvalidoError(f"probabilidad fuera de [0,1]: {p}")
-    return p
-
-try:
-    valida_probabilidad(1.5)
-except RiesgoInvalidoError as e:
-    print("Riesgo mal formado:", e)
-except ValueError:
-    print("Esto no se ejecuta: RiesgoInvalidoError ya lo capturó antes")
-```
-
-```text title="Salida"
-Riesgo mal formado: probabilidad fuera de [0,1]: 1.5
-```
-
-> `RiesgoInvalidoError` **es** un `ValueError` (herencia, como en la UT3), así que quien no quiera ser tan específico puede seguir capturando `ValueError` a secas. Y quien quiera distinguir tus errores de riesgo de cualquier otro `ValueError`, ya puede.
-
-| Patrón | Cuándo usarlo |
+| Principio | En la práctica |
 |---|---|
-| `raise ValueError(...)` | Un valor no tiene sentido (fuera de rango, formato incorrecto) |
-| `raise TypeError(...)` | El tipo de dato no es el esperado |
-| Excepción propia (`class MiError(ValueError)`) | Quieres que quien llame pueda distinguir **tu** error de otros |
-| `try` / `except` | Vas a intentar algo que **puede** fallar, y sabes cómo reaccionar |
+| **Reducir superficie** | Cerrar puertos y desinstalar servicios que no se usan |
+| **Mínimo privilegio** | Cada usuario y servicio, solo los permisos que necesita |
+| **Configuración segura por defecto** | Cambiar contraseñas y opciones inseguras de fábrica |
+| **Defensa en profundidad** | Varias capas: si una falla, otra frena |
 
-!!! warning "Atención"
-    No captures `except Exception:` a secas "por si acaso": eso oculta errores de programación reales (una variable mal escrita, por ejemplo) junto con los que sí esperabas. Captura el tipo **concreto** de error.
+Las medidas que aplicarás en el lab y el riesgo que reduce cada una:
 
-!!! reto "Reto rápido 2"
-    Escribe `valida_impacto(i: int) -> int` que lance `RiesgoInvalidoError` si `i` no está entre 1 y 5. Pruébala con `i=10`.
+| Medida | Riesgo que reduce |
+|---|---|
+| `PermitRootLogin no` | Ataque directo a la cuenta más poderosa |
+| `PasswordAuthentication no` + claves | Adivinar contraseñas por fuerza bruta |
+| `/tmp` con *sticky bit* (`1777`) | Que un usuario borre o sustituya ficheros de otro |
+| Política de contraseñas (`pam_pwquality`) | Contraseñas triviales |
+| Reglas de auditoría (`auditd`) sobre `/etc/passwd`, `/etc/shadow`… | Cambios sin rastro en ficheros críticos |
 
----
+### 2.1 Contraseñas: qué hace fuerte a una
 
-## 4. Bastionado y política de contraseñas
+La fuerza se mide en **bits de entropía**: `longitud × log₂(tamaño del alfabeto)`.
 
-**Bastionar** un sistema es reducir su superficie de ataque: cerrar puertos que no se usan, desactivar servicios innecesarios, aplicar el principio de mínimo privilegio. La contraseña sigue siendo el primer muro.
+| Contraseña | Alfabeto | Entropía aprox. |
+|---|---|---|
+| 8 letras minúsculas | 26 | 8 × 4,7 ≈ **38 bits** |
+| 12 caracteres (mayús., minús., dígitos, símbolos) | ~94 | 12 × 6,55 ≈ **79 bits** |
 
-```python title="politica_contrasenas.py"
-def cumple_politica(contrasena: str) -> tuple[bool, list[str]]:
-    """Política mínima: 12+ caracteres, mayúscula, dígito, símbolo."""
-    fallos = []
-    if len(contrasena) < 12:
-        fallos.append("menos de 12 caracteres")
-    if not any(c.isupper() for c in contrasena):
-        fallos.append("sin mayúscula")
-    if not any(c.isdigit() for c in contrasena):
-        fallos.append("sin dígito")
-    if all(c.isalnum() for c in contrasena):
-        fallos.append("sin símbolo")
-    return (not fallos, fallos)
+Lo que más pesa es la **longitud**; la complejidad ayuda menos de lo que parece. Buenas prácticas: contraseñas largas y únicas, un gestor para recordarlas, no reutilizarlas entre servicios y generarlas con un generador aleatorio criptográfico, no «a ojo».
 
-print(cumple_politica("Caballo-Verde7x"))
-print(cumple_politica("1234"))
-```
-
-```text title="Salida"
-(True, [])
-(False, ['menos de 12 caracteres', 'sin mayúscula', 'sin símbolo'])
-```
-
-### 4.1 Generar contraseñas fuertes: `secrets`, no `random`
-
-```python title="generar_contrasena.py"
-import secrets, string
-
-def genera(n: int = 16) -> str:
-    alfabeto = string.ascii_letters + string.digits + "!@#$%*-_"
-    return "".join(secrets.choice(alfabeto) for _ in range(n))
-
-print(len(genera()))
-print(genera())
-```
-
-```text title="Salida"
-16
-xQ4!mZ9-vB2@pL6#   (varía cada vez que lo ejecutas)
-```
-
-!!! warning "`random` no es seguro para contraseñas"
-    `random` está diseñado para simulaciones y juegos, **no** para criptografía: es predecible si alguien conoce el estado interno. `secrets` usa el generador aleatorio del sistema operativo, pensado justo para esto. La UT1 ya te lo enseñó para sales de hash — misma razón.
-
-### 4.2 Medir la fuerza: entropía aproximada
-
-```python title="entropia.py"
-import math
-
-def entropia(pwd: str) -> float:
-    """Bits de entropía aproximados, según el alfabeto usado."""
-    alfabeto = 0
-    if any(c.islower() for c in pwd): alfabeto += 26
-    if any(c.isupper() for c in pwd): alfabeto += 26
-    if any(c.isdigit() for c in pwd): alfabeto += 10
-    if any(not c.isalnum() for c in pwd): alfabeto += 32
-    return round(len(pwd) * math.log2(alfabeto), 1) if alfabeto else 0.0
-
-print(entropia("Abcdef1!"))     # 8 caracteres, alfabeto amplio
-print(entropia("abcdefgh"))     # 8 caracteres, solo minúsculas
-```
-
-```text title="Salida"
-52.4
-37.6
-```
-
-> Más longitud y más variedad de caracteres = más bits de entropía = más intentos necesarios para adivinarla por fuerza bruta. 80 bits o más se considera robusto hoy.
+> **Lo harás en el Lab 2:** aplicar las medidas de la tabla con un script y comprobar el efecto.
 
 ---
 
-## 5. Autenticación multifactor (MFA)
+## 3. Auditoría: medir antes y después
 
-Hay tres **factores** de autenticación, y cada uno responde a una pregunta distinta:
+Bastionar sin medir es fe. La **auditoría** compara el estado real con una referencia:
+
+| Herramienta | Qué aporta |
+|---|---|
+| **CIS Benchmarks** | Lista de configuraciones seguras recomendadas para cada sistema |
+| **Lynis** | Audita un Linux y da un **hardening index** (0-100) y sugerencias |
+| **OpenSCAP** | Evalúa el sistema contra perfiles de seguridad estandarizados (SCAP) |
+| **auditd** | Registra eventos (quién tocó qué fichero) |
+| **AIDE** | Detecta ficheros modificados comparando contra una base de hashes |
+
+El método es siempre el mismo: **medir → bastionar → volver a medir → comparar**. Y se repite: un sistema bastionado hoy se desconfigura mañana con una instalación o un cambio.
+
+!!! warning "Un 100 no existe"
+    Un índice más alto no significa «seguro»: significa «mejor que antes». La auditoría señala lo que falta; decidir qué aplicar depende del riesgo (vuelve a la sección 1).
+
+> **Lo harás en el Lab 2:** auditar con Lynis un servidor inseguro, bastionarlo y volver a auditar.
+
+---
+
+## 4. Autenticación y MFA
+
+Hay tres **factores** de autenticación:
 
 | Factor | Pregunta | Ejemplo |
 |---|---|---|
 | **Algo que sabes** | ¿Qué conoces? | Contraseña, PIN |
 | **Algo que tienes** | ¿Qué posees? | Móvil, token físico, tarjeta |
-| **Algo que eres** | ¿Qué eres? | Huella, cara, iris |
+| **Algo que eres** | ¿Qué eres? | Huella, cara |
 
-**MFA** exige **al menos dos categorías distintas** — no dos contraseñas, que siguen siendo "algo que sabes".
+**MFA** exige **al menos dos categorías distintas**. Contraseña + PIN son dos cosas que sabes: **no es MFA**. Y las «preguntas de seguridad» (¿nombre de tu mascota?) tampoco son un buen factor: son datos que otros pueden averiguar.
 
-```python title="es_mfa.py"
-def es_mfa(factores: list[str]) -> bool:
-    categorias: set[str] = set()
-    for f in factores:
-        if f in ("contrasena", "pin"):
-            categorias.add("saber")
-        elif f in ("movil", "token", "tarjeta"):
-            categorias.add("tener")
-        elif f in ("huella", "cara"):
-            categorias.add("ser")
-    return len(categorias) >= 2
+### 4.1 TOTP: el código de 6 dígitos
 
-print(es_mfa(["contrasena", "movil"]))   # saber + tener -> MFA de verdad
-print(es_mfa(["contrasena", "pin"]))     # saber + saber -> NO es MFA
+El código del móvil (TOTP) funciona así:
+
+```mermaid
+flowchart LR
+    S["Secreto compartido<br/>(se escanea una vez)"] --> C["Cliente: secreto + hora<br/>→ código de 6 dígitos"]
+    S --> V["Servidor: secreto + hora<br/>→ el mismo código"]
+    C -->|"el usuario lo teclea"| V
 ```
 
-```text title="Salida"
-True
-False
-```
+Ambos calculan el código a partir del **secreto compartido** y la **hora** (ventanas de 30 s), sin comunicarse. Por eso el reloj debe estar sincronizado, y por eso **quien robe el secreto puede generar todos los códigos**.
 
-!!! reto "Reto rápido 3"
-    Un sistema pide contraseña **y** pregunta de seguridad ("¿nombre de tu mascota?"). ¿Es MFA de verdad? ¿Por qué las preguntas de seguridad se consideran una mala práctica hoy?
+### 4.2 Fuerza bruta y defensa
+
+Un atacante prueba contraseñas una tras otra. Se frena con:
+
+- **Segundo factor:** acertar la contraseña ya no basta.
+- **Límite de intentos y baneo** (`fail2ban`): tras N fallos desde una IP, se bloquea un tiempo.
+- **Contraseñas fuertes** (sección 2.1).
+
+!!! warning "El MFA tiene límites"
+    El TOTP no frena el *phishing en tiempo real* (el atacante te pide el código y lo usa al instante) ni protege si el secreto está en el mismo equipo que la contraseña. Los factores resistentes al phishing son las claves hardware (FIDO2) y los certificados en tarjeta.
+
+> **Lo harás en el Lab 3:** configurar TOTP en SSH con PAM, atacarlo con fuerza bruta y ver actuar a `fail2ban`.
 
 ---
 
-## 6. Errores frecuentes (ten esto a mano)
+## 5. Errores frecuentes (ten esto a mano)
 
 | Error | Causa | Solución |
 |---|---|---|
-| El programa acepta un riesgo con probabilidad `1.5` | Falta validar el rango | `raise ValueError` si está fuera de `[0,1]` |
-| `except Exception:` que oculta bugs | Capturar "todo por si acaso" | Captura el tipo concreto de error |
-| Contraseñas generadas con `random` | No es criptográficamente seguro | Usa `secrets.choice` |
-| ALE negativo o absurdo | No se validaron los parámetros de entrada | Valida **antes** de calcular, no después |
-| "2FA" que en realidad no lo es | Dos factores de la misma categoría (dos contraseñas) | Comprueba que son **categorías** distintas |
-
----
-
-## 7. Actividades: de lo más sencillo a preguntas tipo examen
-
-**1 · 🟢 Nivel de riesgo** — `nivel(impacto: int, prob: int) -> str`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def nivel(impacto: int, prob: int) -> str:
-    v = impacto * prob
-    return "ALTO" if v >= 15 else "MEDIO" if v >= 7 else "BAJO"
-```
-</details>
-
-**2 · 🟢 ALE simple** — `ale(sle: float, aro: float) -> float`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def ale(sle: float, aro: float) -> float:
-    return round(sle * aro, 2)
-```
-</details>
-
-**3 · 🟢 ¿Cumple longitud mínima?** — `longitud_ok(pwd: str, minimo: int = 12) -> bool`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def longitud_ok(pwd: str, minimo: int = 12) -> bool:
-    return len(pwd) >= minimo
-```
-</details>
-
-**4 · 🟢 ¿Tiene símbolo?** — `tiene_simbolo(pwd: str) -> bool`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def tiene_simbolo(pwd: str) -> bool:
-    return any(not c.isalnum() for c in pwd)
-```
-</details>
-
-**5 · 🟡 Validar con excepción** — `ale_validado(sle, aro) -> float`, lanza `ValueError` si alguno es negativo.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def ale_validado(sle: float, aro: float) -> float:
-    if sle < 0 or aro < 0:
-        raise ValueError("sle y aro no pueden ser negativos")
-    return round(sle * aro, 2)
-```
-</details>
-
-**6 · 🟡 Excepción propia** — `class PoliticaError(ValueError)` y `valida_longitud(pwd, minimo=12)` que la lanza si es corta.
-<details class="sol"><summary>Solución</summary>
-
-```python
-class PoliticaError(ValueError):
-    pass
-
-def valida_longitud(pwd: str, minimo: int = 12) -> None:
-    if len(pwd) < minimo:
-        raise PoliticaError(f"contraseña de {len(pwd)} caracteres, mínimo {minimo}")
-```
-</details>
-
-**7 · 🟡 Contraseña segura** — `genera(n=16) -> str` con `secrets`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-import secrets, string
-def genera(n: int = 16) -> str:
-    alfabeto = string.ascii_letters + string.digits + "!@#$%*-_"
-    return "".join(secrets.choice(alfabeto) for _ in range(n))
-```
-</details>
-
-**8 · 🟡 Política completa** — `cumple_politica(pwd) -> tuple[bool, list[str]]`.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def cumple_politica(pwd: str) -> tuple[bool, list[str]]:
-    fallos = []
-    if len(pwd) < 12: fallos.append("corta")
-    if not any(c.isupper() for c in pwd): fallos.append("sin mayúscula")
-    if not any(c.isdigit() for c in pwd): fallos.append("sin dígito")
-    if all(c.isalnum() for c in pwd): fallos.append("sin símbolo")
-    return (not fallos, fallos)
-```
-</details>
-
-**9 · 🟠 Entropía** — `entropia(pwd: str) -> float` (bits, según alfabeto usado).
-<details class="sol"><summary>Solución</summary>
-
-```python
-import math
-def entropia(pwd: str) -> float:
-    alf = 0
-    if any(c.islower() for c in pwd): alf += 26
-    if any(c.isupper() for c in pwd): alf += 26
-    if any(c.isdigit() for c in pwd): alf += 10
-    if any(not c.isalnum() for c in pwd): alf += 32
-    return round(len(pwd) * math.log2(alf), 1) if alf else 0.0
-```
-</details>
-
-**10 · 🟠 ¿Es MFA de verdad?** — `es_mfa(factores: list[str]) -> bool` (al menos dos categorías distintas).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def es_mfa(factores: list[str]) -> bool:
-    cat: set[str] = set()
-    for f in factores:
-        if f in ("contrasena", "pin"): cat.add("saber")
-        elif f in ("movil", "token", "tarjeta"): cat.add("tener")
-        elif f in ("huella", "cara"): cat.add("ser")
-    return len(cat) >= 2
-```
-</details>
-
-**11 · 🟠 Riesgo medio de un inventario** — `riesgo_medio(valores: list[float]) -> float`, lanza `ValueError` si la lista está vacía.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def riesgo_medio(valores: list[float]) -> float:
-    if not valores:
-        raise ValueError("lista de riesgos vacía")
-    return round(sum(valores) / len(valores), 2)
-```
-</details>
-
-**12 · 🟠 Priorizar activos** — `prioriza(activos: list[dict]) -> list[dict]` ordenados por `impacto*probabilidad` descendente.
-<details class="sol"><summary>Solución</summary>
-
-```python
-def prioriza(activos: list[dict]) -> list[dict]:
-    return sorted(activos, key=lambda a: a["impacto"] * a["probabilidad"], reverse=True)
-```
-</details>
-
-**13 · 🔴 Salvaguarda rentable** — `merece_la_pena(ale_actual, ale_residual, coste_anual) -> bool`: ¿el ahorro supera el coste?
-<details class="sol"><summary>Solución</summary>
-
-```python
-def merece_la_pena(ale_actual: float, ale_residual: float, coste_anual: float) -> bool:
-    ahorro = ale_actual - ale_residual
-    return ahorro > coste_anual
-```
-</details>
-
-**14 · 🔴 Auditoría de un lote de contraseñas** — `audita(usuarios: dict[str,str]) -> dict[str, list[str]]`: usuario → lista de fallos (vacía si cumple).
-<details class="sol"><summary>Solución</summary>
-
-```python
-def audita(usuarios: dict[str, str]) -> dict[str, list[str]]:
-    resultado = {}
-    for u, pwd in usuarios.items():
-        _, fallos = cumple_politica(pwd)
-        resultado[u] = fallos
-    return resultado
-```
-</details>
-
-**15 · 🔴 Cadena de validaciones** — `valida_activo(nombre, valor, prob) -> None`: valida los tres campos y, si todo es correcto, no devuelve nada; si algo falla, lanza la excepción con **el primer** problema encontrado.
-<details class="sol"><summary>Solución</summary>
-
-```python
-class ActivoInvalidoError(ValueError):
-    pass
-
-def valida_activo(nombre: str, valor: float, prob: float) -> None:
-    if not nombre.strip():
-        raise ActivoInvalidoError("el activo necesita un nombre")
-    if valor < 0:
-        raise ActivoInvalidoError(f"valor negativo: {valor}")
-    if not 0 <= prob <= 1:
-        raise ActivoInvalidoError(f"probabilidad fuera de [0,1]: {prob}")
-```
-</details>
-
----
-
-## 8. Reto resuelto, paso a paso — Auditor de riesgo y contraseñas
-
-El cliente de la consultora te pasa una lista de activos y una lista de usuarios con sus contraseñas. Te piden un informe: qué activos son de riesgo alto, y qué contraseñas incumplen la política.
-
-```mermaid
-flowchart LR
-    Ac["activos.json"] --> R["calcular riesgo"]
-    U["usuarios.json"] --> P["auditar contraseñas"]
-    R --> Inf["informe.txt"]
-    P --> Inf
-```
-
-**Paso 1 — Riesgo por activo, validado.**
-
-```python title="auditor.py"
-class RiesgoInvalidoError(ValueError):
-    pass
-
-def nivel_riesgo(impacto: int, probabilidad: int) -> str:
-    if not 1 <= impacto <= 5:
-        raise RiesgoInvalidoError(f"impacto fuera de [1,5]: {impacto}")
-    if not 1 <= probabilidad <= 5:
-        raise RiesgoInvalidoError(f"probabilidad fuera de [1,5]: {probabilidad}")
-    v = impacto * probabilidad
-    return "ALTO" if v >= 15 else "MEDIO" if v >= 7 else "BAJO"
-```
-
-**Paso 2 — Cargar activos desde JSON y priorizarlos.**
-
-```python title="auditor.py (continúa)"
-import json
-from pathlib import Path
-
-def cargar_activos(ruta: Path) -> list[dict]:
-    return json.loads(ruta.read_text(encoding="utf-8"))
-
-def priorizar(activos: list[dict]) -> list[dict]:
-    return sorted(activos, key=lambda a: a["impacto"] * a["probabilidad"], reverse=True)
-```
-
-**Paso 3 — Política de contraseñas y auditoría del lote.**
-
-```python title="auditor.py (continúa)"
-def cumple_politica(pwd: str) -> tuple[bool, list[str]]:
-    fallos = []
-    if len(pwd) < 12: fallos.append("menos de 12 caracteres")
-    if not any(c.isupper() for c in pwd): fallos.append("sin mayúscula")
-    if not any(c.isdigit() for c in pwd): fallos.append("sin dígito")
-    if all(c.isalnum() for c in pwd): fallos.append("sin símbolo")
-    return (not fallos, fallos)
-
-def auditar_usuarios(usuarios: dict[str, str]) -> dict[str, list[str]]:
-    return {u: cumple_politica(pwd)[1] for u, pwd in usuarios.items()}
-```
-
-**Paso 4 — Generar el informe.**
-
-```python title="auditor.py (continúa)"
-def generar_informe(activos: list[dict], usuarios: dict[str, str]) -> list[str]:
-    lineas = ["=== RIESGO DE ACTIVOS ==="]
-    for a in priorizar(activos):
-        nivel = nivel_riesgo(a["impacto"], a["probabilidad"])
-        lineas.append(f"[{nivel:6}] {a['nombre']}")
-    lineas.append("")
-    lineas.append("=== CONTRASEÑAS ===")
-    for usuario, fallos in auditar_usuarios(usuarios).items():
-        estado = "OK" if not fallos else ", ".join(fallos)
-        lineas.append(f"{usuario:12} {estado}")
-    return lineas
-```
-
-**Paso 5 — CLI con `argparse`.**
-
-```python title="auditor.py (continúa)"
-import argparse
-
-def main() -> None:
-    ap = argparse.ArgumentParser(prog="auditor", description="Auditoría de riesgo y contraseñas")
-    ap.add_argument("activos", type=Path)
-    ap.add_argument("usuarios", type=Path)
-    args = ap.parse_args()
-    activos = cargar_activos(args.activos)
-    usuarios = json.loads(args.usuarios.read_text(encoding="utf-8"))
-    for linea in generar_informe(activos, usuarios):
-        print(linea)
-
-if __name__ == "__main__":
-    main()
-```
-
-**Paso 6 — Pruébalo con Docker, sin `sudo`.**
-
-```yaml title="docker-compose.yml"
-services:
-  demo:
-    image: python:3.12-alpine
-    volumes: ["./auditor.py:/auditor.py"]
-    working_dir: /app
-    command: >
-      sh -c "mkdir -p /app; cd /app;
-      echo '[{\"nombre\":\"Servidor BD\",\"impacto\":5,\"probabilidad\":4},{\"nombre\":\"Web pública\",\"impacto\":2,\"probabilidad\":2}]' > activos.json;
-      echo '{\"ana\":\"Caballo-Verde7!\",\"luis\":\"1234\"}' > usuarios.json;
-      python /auditor.py activos.json usuarios.json"
-```
-
-```bash title="Ejecutar"
-docker compose run --rm demo
-```
-
-```text title="Salida esperada"
-=== RIESGO DE ACTIVOS ===
-[ALTO  ] Servidor BD
-[BAJO  ] Web pública
-
-=== CONTRASEÑAS ===
-ana          OK
-luis         menos de 12 caracteres, sin mayúscula, sin símbolo
-```
-
-<details class="sol"><summary>📄 auditor.py completo</summary>
-
-```python
-import argparse, json
-from pathlib import Path
-
-class RiesgoInvalidoError(ValueError):
-    pass
-
-def nivel_riesgo(impacto: int, probabilidad: int) -> str:
-    if not 1 <= impacto <= 5:
-        raise RiesgoInvalidoError(f"impacto fuera de [1,5]: {impacto}")
-    if not 1 <= probabilidad <= 5:
-        raise RiesgoInvalidoError(f"probabilidad fuera de [1,5]: {probabilidad}")
-    v = impacto * probabilidad
-    return "ALTO" if v >= 15 else "MEDIO" if v >= 7 else "BAJO"
-
-def cargar_activos(ruta: Path) -> list[dict]:
-    return json.loads(ruta.read_text(encoding="utf-8"))
-
-def priorizar(activos: list[dict]) -> list[dict]:
-    return sorted(activos, key=lambda a: a["impacto"] * a["probabilidad"], reverse=True)
-
-def cumple_politica(pwd: str) -> tuple[bool, list[str]]:
-    fallos = []
-    if len(pwd) < 12: fallos.append("menos de 12 caracteres")
-    if not any(c.isupper() for c in pwd): fallos.append("sin mayúscula")
-    if not any(c.isdigit() for c in pwd): fallos.append("sin dígito")
-    if all(c.isalnum() for c in pwd): fallos.append("sin símbolo")
-    return (not fallos, fallos)
-
-def auditar_usuarios(usuarios: dict[str, str]) -> dict[str, list[str]]:
-    return {u: cumple_politica(pwd)[1] for u, pwd in usuarios.items()}
-
-def generar_informe(activos: list[dict], usuarios: dict[str, str]) -> list[str]:
-    lineas = ["=== RIESGO DE ACTIVOS ==="]
-    for a in priorizar(activos):
-        lineas.append(f"[{nivel_riesgo(a['impacto'], a['probabilidad']):6}] {a['nombre']}")
-    lineas += ["", "=== CONTRASEÑAS ==="]
-    for usuario, fallos in auditar_usuarios(usuarios).items():
-        estado = "OK" if not fallos else ", ".join(fallos)
-        lineas.append(f"{usuario:12} {estado}")
-    return lineas
-
-def main() -> None:
-    ap = argparse.ArgumentParser(prog="auditor", description="Auditoría de riesgo y contraseñas")
-    ap.add_argument("activos", type=Path)
-    ap.add_argument("usuarios", type=Path)
-    args = ap.parse_args()
-    activos = cargar_activos(args.activos)
-    usuarios = json.loads(args.usuarios.read_text(encoding="utf-8"))
-    for linea in generar_informe(activos, usuarios):
-        print(linea)
-
-if __name__ == "__main__":
-    main()
-```
-</details>
-
----
-
-## 9. Reto para ti (propuesto, sin solución)
-
-### 💰 Calculadora de ALE y salvaguardas rentables
-
-Amplía tu auditor con la parte **cuantitativa**: dado un conjunto de activos con su ALE actual, y una lista de salvaguardas posibles (con su coste anual y el ALE residual que dejarían), decide **cuáles merece la pena implantar**.
-
-```mermaid
-flowchart LR
-    A["activos + ALE actual"] --> S["salvaguardas<br/>candidatas"]
-    S --> C["calcular ahorro =<br/>ALE actual - ALE residual"]
-    C -->|ahorro > coste| Si["✅ recomendada"]
-    C -->|ahorro <= coste| No["❌ no rentable"]
-```
-
-**Objetivo.** CLI `python salvaguardas.py activos.json salvaguardas.json` que, para cada salvaguarda, calcule si **ahorro > coste_anual** y saque un informe ordenado por ahorro neto (`ahorro - coste`) de mayor a menor.
-
-**Requisitos**
-
-- Reutiliza `RiesgoInvalidoError` y el patrón de validación del reto resuelto.
-- Cada salvaguarda del JSON tiene: `nombre`, `activo` (a qué activo protege), `coste_anual`, `ale_residual`.
-- Valida que `ale_residual >= 0` y `coste_anual >= 0`; lanza tu excepción si no.
-- Código tipado, `mypy` limpio.
-- Demuéstralo con Docker.
-
-**Criterios de aceptación**
-
-1. Una salvaguarda con `ahorro <= coste` aparece marcada como no rentable, no se omite del informe.
-2. El informe está ordenado por ahorro neto descendente.
-3. Si el `activo` de una salvaguarda no existe en la lista de activos, se informa el error sin tumbar el programa entero.
-
-**Pistas** (no solución): reutiliza `merece_la_pena` (ejercicio 13) como base · para "no tumbar el programa entero" ante un activo inexistente, captura la excepción **por salvaguarda** dentro del bucle, no alrededor de todo el programa.
-
-**Si te sobra tiempo:** añade una opción `--top N` que solo muestre las N salvaguardas más rentables · exporta el informe a CSV con el módulo `csv`.
-
-> Esto es justo el tipo de reto que resolverás en el **test práctico**.
+| Valorar el riesgo solo por el producto P × I | Se pierde el matiz raro-pero-catastrófico | Acompañar de criterio y, si se puede, de ALE |
+| Aplicar medidas sin saber qué riesgo cubren | Bastionado «de lista» | Anotar para cada medida *riesgo que reduce* y *cómo se verifica* |
+| Cerrarse la puerta al bastionar | Desactivar contraseña SSH antes de instalar una clave | Probar el acceso nuevo **antes** de cerrar el viejo |
+| Creer que un índice alto es «seguro» | Confundir mejora con ausencia de riesgo | Interpretar el informe, no solo el número |
+| «2FA» que no lo es | Dos factores de la misma categoría | Comprobar que son **categorías** distintas |
+| Guardar el secreto TOTP junto a la contraseña | Un único equipo comprometido lo da todo | Separar dónde vive cada factor |
 
 ---
 
 ## 🧪 Laboratorios en Docker (RA4)
 
-Hasta aquí has trabajado el riesgo y las contraseñas **en Python**. Los tres laboratorios siguientes lo llevan a **sistemas reales dentro de contenedores**: analizas riesgos, bastionas y auditas un servidor, y le añades MFA. Todo vive en `labs/lab1/` … `labs/lab3/` del repositorio.
+Los tres laboratorios llevan lo anterior a **sistemas reales dentro de contenedores**: analizas riesgos, bastionas y auditas un servidor, y le añades MFA. Cada lab acaba con sus **ejercicios**. Todo vive en `labs/lab1/` … `labs/lab3/` del repositorio.
 
 !!! info "Cuánto tiempo llevan"
-    Son **tres laboratorios de unas 2 h cada uno** (6 h de las 12 h de la unidad; el resto es teoría y el proyecto en Python). Van en orden: **riesgo → bastionado → autenticación**.
+    Son **tres laboratorios de unas 2 h cada uno** (6 h de las 12 h de la unidad; el resto es teoría y el proyecto). Van en orden: **riesgo → bastionado → autenticación**.
 
 | Lab | Qué haces | Duración | Contenedores | Red |
 |---|---|---|---|---|
@@ -725,7 +235,7 @@ Hasta aquí has trabajado el riesgo y las contraseñas **en Python**. Los tres l
 
 ### 🧪 Lab 1 · Análisis de riesgos y vulnerabilidades
 
-**Objetivo:** convertir una red con servicios inseguros en una **matriz de riesgos** con medidas de tratamiento, usando lo que aprendiste en las secciones 1-2 (impacto × probabilidad, ALE).
+**Objetivo:** convertir una red con servicios inseguros en una **matriz de riesgos** con medidas de tratamiento, usando lo de las secciones 1.1-1.3 (impacto × probabilidad, ALE y tratamiento).
 
 ```text title="Red del lab"
 172.20.1.10  target-web     nginx con autoindex y server_tokens activos
@@ -752,11 +262,11 @@ Anota por cada servicio: nombre, versión, puerto y criticidad en **C**onfidenci
 
 **Paso 3 · Vulnerabilidades.** Al menos tres por activo (credenciales por defecto, listado de directorios, versión expuesta, root por SSH…).
 
-**Paso 4 · Matriz de riesgos.** Para cada vulnerabilidad: `riesgo = probabilidad × impacto` (1-5) y su nivel con `nivel_riesgo()` de la sección 1.1. Si puedes estimar valor del activo y frecuencia, calcula también el **ALE**.
+**Paso 4 · Matriz de riesgos.** Para cada vulnerabilidad: `riesgo = probabilidad × impacto` (1-5) y su nivel con los umbrales de la sección 1.1. Si puedes estimar valor del activo y frecuencia, calcula también el **ALE**.
 
 **Paso 5 · Modelo de amenazas.** Crea `threat-dragon/model.json` con un diagrama de flujo de datos básico y ábrelo en <http://localhost:3000/model>.
 
-**Paso 6 · Tratamiento.** Para los **3 riesgos más altos** elige una medida y justifícala: *mitigar*, *aceptar*, *transferir* o *eliminar*. Usa `merece_la_pena()` (actividad 13) para ver si la salvaguarda compensa.
+**Paso 6 · Tratamiento.** Para los **3 riesgos más altos** elige una medida y justifícala: *mitigar*, *aceptar*, *transferir* o *eliminar*. Aplica la regla de la sección 1.3 (ahorro > coste) para ver si la salvaguarda compensa.
 
 **Entregables:** `inventario-activos.md`, `vulnerabilidades.md`, `model.json` y `matriz-riesgos.xlsx` (o `.csv`).
 
@@ -764,11 +274,20 @@ Anota por cada servicio: nombre, versión, puerto y criticidad en **C**onfidenci
 docker compose down -v
 ```
 
+#### ✏️ Ejercicios del Lab 1
+
+1. 🟢 **Clasifica.** Di si cada frase es un *activo*, una *amenaza*, una *vulnerabilidad* o un *impacto*: «PostgreSQL con usuario `admin` y clave `admin`» · «alguien accede a la base de datos de clientes» · «la base de datos de clientes» · «multa y pérdida de confianza».
+2. 🟢 **Matriz.** Calcula el nivel (BAJO / MEDIO / ALTO) de estos riesgos: *BD con credenciales por defecto* (probabilidad 4, impacto 5) · *nginx que muestra su versión* (probabilidad 3, impacto 2) · *SSH con root y contraseña* (probabilidad 5, impacto 4).
+3. 🟡 **ALE.** El servidor de BD vale 80.000 €, un incidente destruiría el 50 % de su valor y se espera uno cada 2 años. Calcula SLE y ALE. Una salvaguarda cuesta 6.000 €/año y deja un ALE residual de 5.000 €: ¿compensa? Razónalo con la regla de la sección 1.3.
+4. 🟡 **Desempate.** Dos riesgos puntúan 12: uno con impacto 4 × probabilidad 3 y otro con impacto 3 × probabilidad 4. ¿Cuál atenderías primero y por qué? ¿Qué información extra te haría cambiar de opinión?
+5. 🔴 **Tratamiento.** Para cada caso elige *mitigar*, *aceptar*, *transferir* o *eliminar* y justifícalo: (a) el servidor SSH del lab, que nadie necesita; (b) la web informativa sin datos; (c) la BD de clientes, imprescindible para el negocio.
+6. 🔴 **Tu matriz, defendida.** Presenta tu matriz a un compañero, que hará de dirección: ¿qué tres riesgos financiaría y cuál dejaría sin tratar? Anota sus objeciones.
+
 ---
 
 ### 🧪 Lab 2 · Bastionado y auditoría de un servidor Linux
 
-**Objetivo:** reducir la superficie de ataque de un servidor Linux (SSH, permisos, contraseñas, auditoría) y **demostrar con Lynis** que el bastionado mejora el índice. Pon en práctica la sección 4: bastionar es cerrar lo que no se usa y exigir contraseñas decentes.
+**Objetivo:** reducir la superficie de ataque de un servidor Linux (SSH, permisos, contraseñas, auditoría) y **demostrar con Lynis** que el bastionado mejora el índice. Pon en práctica las secciones 2 y 3: bastionar es cerrar lo que no se usa y exigir contraseñas decentes, y medir es comprobar que ha servido.
 
 ```text title="Red del lab"
 172.20.3.10  audit-target     Debian inseguro a propósito
@@ -805,14 +324,20 @@ El script aplica cinco correcciones: SSH sin root, `/tmp` con sticky bit, SSH si
 
 **Paso 4 · Publica el informe.** Copia el informe a `/reports` desde el scanner y ábrelo en <http://localhost:8080>.
 
-!!! reto "Reto"
-    Lee `harden.sh` línea a línea: ¿hay alguna corrección que **rompa** algo (por ejemplo, desactivar contraseña SSH sin haber instalado una clave)? Propón el orden seguro de aplicación.
-
 **Entregable:** informe *antes / después* con el índice de Lynis y las cinco medidas justificadas.
 
 ```bash
 docker compose down -v
 ```
+
+#### ✏️ Ejercicios del Lab 2
+
+1. 🟢 **Medida → riesgo.** Rellena una tabla con las cinco correcciones de `harden.sh`: *qué cambia*, *qué riesgo reduce* y *cómo lo compruebas a mano*.
+2. 🟢 **El sticky bit.** Ejecuta `ls -ld /tmp` en `audit-target` y en `audit-hardened`. ¿Qué diferencia ves y qué impide el bit `t`?
+3. 🟡 **Entropía.** Calcula la entropía de una contraseña de 8 letras minúsculas y la de una de 12 caracteres con mayúsculas, minúsculas, dígitos y símbolos (sección 2.1). ¿Cuántas veces más difícil es adivinar la segunda, aproximadamente?
+4. 🟡 **Orden seguro.** Lee `harden.sh`: ¿qué pasa si desactivas la contraseña SSH **antes** de instalar una clave? Escribe el orden correcto y cómo comprobarías el acceso antes de cerrar la puerta.
+5. 🟠 **El índice.** Anota el *hardening index* antes y después. ¿Qué sugerencias de Lynis siguen pendientes? Elige dos y decide, con criterio de riesgo (sección 1), si las aplicarías.
+6. 🔴 **Tu propia medida.** Propón y aplica una medida **que no esté en el script** (desinstalar un servicio, activar actualizaciones automáticas, limitar `sudo`…). Demuestra con Lynis o con una comprobación manual que funciona y apunta qué riesgo reduce.
 
 ---
 
@@ -873,41 +398,45 @@ fail2ban-client status sshd
 !!! note "Por qué `NET_ADMIN`"
     Para banear IPs, fail2ban necesita tocar `iptables`. El servicio `server` añade **solo** la capacidad `NET_ADMIN` (no `privileged`). Es el único lab que la usa.
 
-**Pregunta de reflexión:** con la contraseña débil `alumno123`, ¿qué factor protege realmente la cuenta? ¿Qué pasa si el secreto TOTP se guarda en el mismo equipo que la contraseña? Conecta la respuesta con la sección 5 (MFA).
-
 ```bash
 docker compose down -v
 ```
 
----
+#### ✏️ Ejercicios del Lab 3
 
-### Actividades de los laboratorios
-
-1. 🟢 **Lab 1.** ¿Qué activo tiene el mayor ALE si el valor del servidor de BD es 80.000 €, su factor de exposición 0,5 y se espera un incidente cada 2 años?
-2. 🟡 **Lab 2.** ¿Por qué se vuelve a auditar **después** de bastionar en vez de fiarse del script? ¿Qué corrección del script podría dejarte sin acceso si se aplica en mal orden?
-3. 🟡 **Lab 3.** Explica con tus palabras por qué MFA con TOTP **no** protege si el atacante controla el mismo equipo donde está el secreto.
-4. 🔴 **Integrador.** Para los activos de tu matriz del Lab 1, elige qué medidas de los labs 2 y 3 aplicarías y estima cuánto baja el ALE de cada uno.
+1. 🟢 **¿Qué factor es?** Clasifica en *saber / tener / ser*: contraseña · código TOTP del móvil · huella · tarjeta con chip · PIN de la tarjeta. ¿«Tarjeta + PIN» es MFA? ¿Y «contraseña + PIN»?
+2. 🟡 **Sin hablar.** Explica con tus palabras cómo `client` y `server` obtienen el mismo código de 6 dígitos sin comunicarse. ¿Qué pasaría si el reloj del servidor se retrasara varios minutos?
+3. 🟡 **El baneo.** Con `fail2ban-client status sshd` anota cuántos intentos fallidos tolera y cuánto dura el baneo. ¿Qué IP aparece baneada y por qué es la del atacante?
+4. 🟠 **Dos defensas, dos fallos.** Con una contraseña débil como `alumno123`, ¿qué evita que `hydra` entre: la contraseña, el TOTP o `fail2ban`? Responde por separado y di qué ocurriría si quitaras cada una.
+5. 🟠 **Secreto en el mismo sitio.** El secreto TOTP queda en `/home/alumno/.google_authenticator`. ¿Qué ganaría un atacante que consiguiera leer ese fichero? ¿Dónde lo guardarías en la vida real?
+6. 🔴 **Lo que el TOTP no frena.** Describe un ataque de *phishing en tiempo real* contra un usuario con TOTP. ¿Qué factor lo resistiría y por qué? Conecta tu respuesta con la sección 4.
 
 ---
 
 ## Autoevaluación rápida (conceptos)
 
-<details><summary>1. ¿Qué es el ALE?</summary>La pérdida anual esperada: SLE × ARO.</details>
-<details><summary>2. ¿Cuándo conviene lanzar una excepción propia en vez de <code>ValueError</code>?</summary>Cuando quieres que quien use tu código pueda distinguir tu tipo de error de otros <code>ValueError</code> genéricos.</details>
-<details><summary>3. ¿Por qué <code>secrets</code> y no <code>random</code> para contraseñas?</summary><code>random</code> es predecible; <code>secrets</code> es criptográficamente seguro.</details>
-<details><summary>4. ¿Qué hace falta para que algo sea MFA de verdad?</summary>Al menos dos factores de <b>categorías distintas</b> (saber, tener, ser).</details>
-<details><summary>5. ¿Qué es bastionar un sistema?</summary>Reducir su superficie de ataque: cerrar puertos y servicios innecesarios.</details>
+<details><summary>1. ¿Qué es el ALE y cómo se calcula?</summary>La pérdida anual esperada: SLE × ARO, donde SLE = valor del activo × factor de exposición.</details>
+<details><summary>2. ¿Cuándo compensa implantar una salvaguarda?</summary>Cuando el ahorro (ALE actual − ALE residual) supera su coste anual.</details>
+<details><summary>3. Nombra las cuatro formas de tratar un riesgo.</summary>Mitigar, aceptar, transferir y eliminar.</details>
+<details><summary>4. ¿Qué es bastionar y qué principios lo guían?</summary>Reducir la superficie de ataque: reducir superficie, mínimo privilegio, configuración segura por defecto y defensa en profundidad.</details>
+<details><summary>5. ¿Qué se gana volviendo a auditar después de bastionar?</summary>Demostrar con datos que la medida funcionó y detectar lo que sigue pendiente.</details>
+<details><summary>6. ¿Qué hace falta para que algo sea MFA de verdad?</summary>Al menos dos factores de <b>categorías distintas</b> (saber, tener, ser).</details>
+<details><summary>7. ¿Por qué cliente y servidor generan el mismo código TOTP sin comunicarse?</summary>Ambos lo calculan a partir del secreto compartido y la hora actual.</details>
 
 ## Glosario
 
 | Término | Definición |
 |---|---|
 | **SLE / ARO / ALE** | Pérdida por incidente / frecuencia anual / pérdida anual esperada. |
+| **Riesgo residual** | El que queda después de aplicar controles. |
 | **Bastionado** | Reducir la superficie de ataque de un sistema. |
-| **Excepción propia** | Clase que hereda de una excepción existente para errores específicos del dominio. |
-| **`secrets`** | Módulo de Python para aleatoriedad criptográficamente segura. |
+| **Lynis** | Herramienta de auditoría de Linux que da un *hardening index*. |
+| **Sticky bit** | Permiso (`t`, valor 1000) que impide borrar ficheros ajenos en un directorio compartido como `/tmp`. |
 | **Entropía (contraseñas)** | Medida en bits de lo difícil que es adivinar una contraseña. |
 | **MFA** | Autenticación con al menos dos factores de categorías distintas. |
+| **TOTP** | Código de un solo uso basado en un secreto compartido y la hora. |
+| **PAM** | Sistema de módulos que Linux usa para autenticar usuarios. |
+| **fail2ban** | Servicio que banea IPs tras demasiados intentos fallidos. |
 
 ## Cómo se evalúa esta unidad (RA4)
 
