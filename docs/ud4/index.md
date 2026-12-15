@@ -348,8 +348,8 @@ docker compose down -v
 ```text title="Red del lab"
 172.20.4.10  client        ssh + oathtool (tu "móvil")
 172.20.4.20  server        SSH + PAM + google-authenticator + fail2ban
-172.20.4.30  auth-server   segundo servidor igual (para comparar)
-172.20.4.40  attacker      kali-rolling (hydra)
+172.20.4.30  auth-server   mismo servidor SIN el módulo TOTP (para comparar)
+172.20.4.40  attacker      hydra + lista de contraseñas comunes
 172.20.4.50  monitor       syslog-ng
 ```
 
@@ -387,8 +387,7 @@ ssh alumno@172.20.4.20                # contraseña: alumno123, luego el código
 **Paso 4 · Ataca.** Desde el atacante, lanza fuerza bruta contra el servidor y observa qué hace fail2ban:
 
 ```bash title="Dentro de attacker"
-apt-get update && apt-get install -y hydra
-hydra -l alumno -P /usr/share/wordlists/rockyou.txt.gz ssh://172.20.4.20 -t 4 || true
+hydra -l alumno -P /work/palabras.txt ssh://172.20.4.20 -t 4 || true
 ```
 
 ```bash title="Dentro de server"

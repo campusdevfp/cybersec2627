@@ -3,6 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     openssh-server \
     sudo \
     auditd \
+    libpam-pwquality \
     aide \
     passwd \
     procps \

@@ -6,7 +6,7 @@ set -e
 echo "[1/5] Deshabilitar root login en SSH..."
 sed -i 's/^PermitRootLogin yes/PermitRootLogin no/' /etc/ssh/sshd_config
 sed -i 's/^#PermitRootLogin prohibit-password/PermitRootLogin no/' /etc/ssh/sshd_config
-service ssh restart 2>/dev/null || true
+pkill -HUP -x sshd 2>/dev/null || true   # recarga la config sin matar el contenedor
 
 echo "[2/5] Corregir permisos de /tmp y /var/tmp..."
 chmod 1777 /tmp
@@ -14,7 +14,7 @@ chmod 1777 /var/tmp
 
 echo "[3/5] Deshabilitar autenticacion por password en SSH..."
 sed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config
-service ssh restart 2>/dev/null || true
+pkill -HUP -x sshd 2>/dev/null || true   # recarga la config sin matar el contenedor
 
 echo "[4/5] Configurar politica de contrasenas (pam_pwquality)..."
 if ! grep -q "pam_pwquality" /etc/pam.d/common-password; then
@@ -28,6 +28,6 @@ cat >> /etc/audit/rules.d/hardening.rules <<RULES
 -w /etc/sudoers -p wa -k sudoers_changes
 -w /bin/su -p x -k su_exec
 RULES
-service auditd restart 2>/dev/null || true
+service auditd restart 2>/dev/null || true   # puede no cargar en un contenedor (ver enunciado)
 
 echo "Bastionado completado."

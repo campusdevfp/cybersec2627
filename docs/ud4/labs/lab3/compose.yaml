@@ -43,7 +43,7 @@ services:
     tty: true
 
   attacker:
-    image: kalilinux/kali-rolling
+    build: ./dockerfiles/attacker
     container_name: lab03-attacker
     networks:
       lab04-net:
